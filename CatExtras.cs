@@ -16,13 +16,9 @@ sealed class CatExtras {
     readonly FrameworkElement study; readonly Border badge; readonly ContextMenu menu;
     DateTime until; bool studying,hidden,enabled,dragging; int side; Rect bounds;
     public bool Quiet {get{return studying || hidden;}}
-    public int Coat {get;private set;} public bool Scarf {get;private set;} public bool Dock {get{return enabled;}}
-    public static readonly string[] Coats={"奶油橘","云朵灰","桃花粉"};
-    public void Apply(int coat,bool scarf,bool dock){
-        string[] fur={"#FFE0AA","#CFD9DF","#FFD1D7"},tails={"#FFBE82","#A0ADB6","#EFA6AE"};
-        Coat=coat;Scarf=scarf;enabled=dock;
-        ((Path)w.FindName("Coat")).Fill=ColorBrush(fur[coat]);((Path)w.FindName("Tail")).Stroke=ColorBrush(tails[coat]);
-        ((Path)w.FindName("Scarf")).Visibility=scarf?Visibility.Visible:Visibility.Collapsed;
+    public int[] Outfit {get;private set;} public bool Dock {get{return enabled;}}
+    public void Apply(int[] outfit,bool dock){
+        Outfit=(int[])outfit.Clone();enabled=dock;Wardrobe.Render(w,Outfit);
         if(!dock && side!=0){ tuck.Stop();Reveal();side=0;scene.Background=null; }
     }
     public CatExtras(Window w,Canvas scene,Canvas cat,ContextMenu menu,string key,Func<DateTime,double> progress) {
@@ -35,8 +31,8 @@ sealed class CatExtras {
         Canvas.SetLeft(fish,112);Canvas.SetTop(fish,155);scene.Children.Add(fish);
         badge=new Border {Child=status,Padding=new Thickness(8,3,8,3),CornerRadius=new CornerRadius(9),Background=Brushes.LemonChiffon,Visibility=Visibility.Collapsed};
         Canvas.SetLeft(badge,105);Canvas.SetTop(badge,43);scene.Children.Add(badge);
-        Apply(Math.Max(0,Math.Min(2,Read("Coat",0))),Read("Scarf",0)==1,Read("Dock",1)==1);
-        focus.Header="开始专注 · 25 分钟";menu.Items.Add(focus);focus.Click+=delegate {if(studying)End(false);else {studying=true;until=DateTime.UtcNow.AddMinutes(25);study.Visibility=badge.Visibility=Visibility.Visible;Tick();}};
+        Apply(Wardrobe.Load(key,Read("Coat",0),Read("Scarf",0)==1),Read("Dock",1)==1);
+        focus.Header="喵喵专注";focus.ToolTip="开始 25 分钟专注";menu.Items.Add(focus);focus.Click+=delegate {if(studying)End(false);else {studying=true;until=DateTime.UtcNow.AddMinutes(25);study.Visibility=badge.Visibility=Visibility.Visible;Tick();}};
         pulse.Tick+=delegate {Tick();fish.ToolTip="下班进度："+progress(DateTime.Now).ToString("P0");};
         w.Loaded+=delegate {Tick();pulse.Start();};w.Closed+=delegate {pulse.Stop();tuck.Stop();};
         w.MouseEnter+=delegate {tuck.Stop();if(hidden)Reveal();};w.MouseLeave+=delegate {Schedule();};menu.Closed+=delegate {Schedule();};
@@ -45,9 +41,9 @@ sealed class CatExtras {
     static Brush ColorBrush(string hex){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));}
     int Read(string name,int fallback){var n=Registry.GetValue(key,name,fallback);return n is int?(int)n:fallback;}
     void Tick(){fill.Clip=new RectangleGeometry(new Rect(0,0,93*progress(DateTime.Now),14));if(!studying)return;
-        var left=until-DateTime.UtcNow;if(left<=TimeSpan.Zero){End(true);return;} status.Text="专注 "+TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)).ToString(@"mm\:ss");focus.Header="结束专注 · "+status.Text.Substring(3);
+        var left=until-DateTime.UtcNow;if(left<=TimeSpan.Zero){End(true);return;} status.Text="专注 "+TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)).ToString(@"mm\:ss");focus.ToolTip="结束专注 · "+status.Text.Substring(3);
     }
-    void End(bool done){studying=false;study.Visibility=badge.Visibility=Visibility.Collapsed;focus.Header="开始专注 · 25 分钟";if(!done)return;
+    void End(bool done){studying=false;study.Visibility=badge.Visibility=Visibility.Collapsed;focus.Header="喵喵专注";focus.ToolTip="开始 25 分钟专注";if(!done)return;
         var stretch=new ScaleTransform(1,1,60,70);cat.RenderTransform=stretch;stretch.BeginAnimation(ScaleTransform.ScaleYProperty,new DoubleAnimation(1,1.15,TimeSpan.FromMilliseconds(550)){AutoReverse=true});System.Media.SystemSounds.Asterisk.Play();}
     void Schedule(){if(side!=0&&!hidden&&!dragging){tuck.Stop();tuck.Start();}}
     void Reveal(){if(side==0)return;hidden=false;scene.Clip=null;scene.Background=Brushes.Transparent;w.Left=side<0?bounds.Left:bounds.Right-w.Width;}

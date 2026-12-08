@@ -52,7 +52,7 @@ def action(c, op, d, token, ip):
             if accepted: friends.append(dict(name=other,online=bool(c.execute('SELECT 1 FROM sessions WHERE name=? AND seen>? AND expires>? LIMIT 1',(other,now-25,now)).fetchone()),**profile(c,other)))
             else: (pending if creator==me else requests).append(other)
         rows=c.execute('SELECT id,src,dst,kind,body,ts FROM msgs WHERE (src=? OR dst=?) AND id>? ORDER BY id LIMIT 250',(me,me,int(d.get('after',0))))
-        return dict(friends=friends,requests=requests,pending=pending,messages=[dict(zip(('id','src','dst','kind','body','ts'),r)) for r in rows])
+        return dict(profile=profile(c,me),friends=friends,requests=requests,pending=pending,messages=[dict(zip(('id','src','dst','kind','body','ts'),r)) for r in rows])
     peer=d.get('peer','').strip(); a,b=sorted((me,peer)); link=c.execute('SELECT creator,accepted FROM links WHERE a=? AND b=?',(a,b)).fetchone()
     if op=='request':
         if peer==me or not c.execute('SELECT 1 FROM users WHERE name=?',(peer,)).fetchone(): raise Error('请选择存在的其他账号。')

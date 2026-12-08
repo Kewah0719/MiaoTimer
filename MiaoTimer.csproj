@@ -16,7 +16,7 @@
     <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Xml"/><Reference Include="System.Xaml"/>
     <Reference Include="WindowsBase"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/>
     <Reference Include="System.Windows.Forms"/><Reference Include="System.Drawing"/><Reference Include="System.Net.Http"/><Reference Include="System.Net.Http.WebRequest"/><Reference Include="System.Web.Extensions"/>
-    <Compile Include="Cat.cs;CatChat.cs;CatExtras.cs;MemoBook.cs"/>
+    <Compile Include="Cat.cs;CatChat.cs;CatExtras.cs;MemoBook.cs;Wardrobe.cs"/>
     <None Include="MiaoTimer.ico"/>
     <EmbeddedResource Include="Cat.xaml"><LogicalName>Cat.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="MenuTheme.xaml"><LogicalName>MenuTheme.xaml</LogicalName></EmbeddedResource>

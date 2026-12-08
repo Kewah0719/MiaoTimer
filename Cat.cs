@@ -64,9 +64,7 @@ class CatApp {
         var dress=new StackPanel(); var behavior=new StackPanel();
         tabs.Items.Add(new TabItem { Header="喵咪装扮",Content=dress,Background=peach,Foreground=ink,Padding=new Thickness(14,6,14,6) });
         tabs.Items.Add(new TabItem { Header="桌面行为",Content=behavior,Background=mint,Foreground=ink,Padding=new Thickness(14,6,14,6) });
-        dress.Children.Add(new TextBlock{Text="喵咪花色"});
-        var coat=new ComboBox {ItemsSource=CatExtras.Coats,SelectedIndex=extras.Coat,Margin=new Thickness(0,5,0,12)}; dress.Children.Add(coat);
-        var scarf=new CheckBox {Content="戴上草莓围巾",IsChecked=extras.Scarf}; dress.Children.Add(scarf);
+        var outfit=Wardrobe.Editor(dress,extras.Outfit,dialog);
         var timeBubble=new CheckBox {Content="显示计时气泡",IsChecked=showTime}; behavior.Children.Add(timeBubble);
         var incomeBubble=new CheckBox {Content="显示收入气泡",IsChecked=showIncome,Margin=new Thickness(0,6,0,0)}; behavior.Children.Add(incomeBubble);
         behavior.Children.Add(new TextBlock {Text="气泡间隔",Margin=new Thickness(0,12,0,3)});
@@ -89,11 +87,11 @@ class CatApp {
             if (!TimeSpan.TryParseExact(finish.Text.Trim(),@"hh\:mm",System.Globalization.CultureInfo.InvariantCulture,out end)) { tabs.SelectedIndex=1; MessageBox.Show(dialog,"请输入 00:00 到 23:59 之间的下班时间。"); return; }
             int ms=BubbleMs[interval.SelectedIndex];
             try { Microsoft.Win32.Registry.SetValue(AccountKey,"Income",string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}|{1}|{2}|{3}",p,d,h,end.ToString(@"hh\:mm")));
-                Microsoft.Win32.Registry.SetValue(AccountKey,"Coat",coat.SelectedIndex);Microsoft.Win32.Registry.SetValue(AccountKey,"Scarf",scarf.IsChecked==true?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"Dock",dock.IsChecked==true?1:0);
+                Microsoft.Win32.Registry.SetValue(AccountKey,"Wardrobe1",string.Join(",",outfit));Microsoft.Win32.Registry.SetValue(AccountKey,"Dock",dock.IsChecked==true?1:0);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"BubbleMs",ms);Microsoft.Win32.Registry.SetValue(AccountKey,"TimeBubble",timeBubble.IsChecked==true?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"IncomeBubble",incomeBubble.IsChecked==true?1:0); }
             catch (UnauthorizedAccessException) { MessageBox.Show(dialog,"无法保存到当前用户设置。"); return; }
             showTime=timeBubble.IsChecked==true; showIncome=incomeBubble.IsChecked==true;
-            extras.Apply(coat.SelectedIndex,scarf.IsChecked==true,dock.IsChecked==true); timer.Interval=TimeSpan.FromMilliseconds(ms); timer.IsEnabled=showTime||showIncome;
+            extras.Apply(outfit,dock.IsChecked==true); timer.Interval=TimeSpan.FromMilliseconds(ms); timer.IsEnabled=showTime||showIncome;
             pay=p; days=d; hours=h; endTime=end; dialog.DialogResult=true;
         };
         dialog.ShowDialog();
@@ -119,15 +117,16 @@ class CatApp {
         var savedMs=Microsoft.Win32.Registry.GetValue(AccountKey,"BubbleMs",1000);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(savedMs is int && Array.IndexOf(BubbleMs,(int)savedMs)>=0?(int)savedMs:1000) };
         var menu = new ContextMenu { FontFamily=CartoonFont };
-        new CatChat(window,cat,menu);
+        var chat=new CatChat(window,cat,menu);
+        chat.ShakeStarting+=delegate {for(int i=scene.Children.Count-1;i>=0;i--){var element=scene.Children[i] as FrameworkElement;if(element!=null && object.Equals(element.Tag,"FloatingBubble"))scene.Children.RemoveAt(i);}};
         var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
         AttachSummary(window,scene,cat,book,extras);
-        timer.Tick += delegate { if(!extras.Quiet) Bubble(scene,timer.Interval); };
-        var memos=new MenuItem { Header="备忘录" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
-        var income = new MenuItem { Header = "设置" };
+        timer.Tick += delegate { if(!extras.Quiet && !chat.ShakeVisible) Bubble(scene,timer.Interval); };
+        var memos=new MenuItem { Header="喵喵备忘录" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
+        var income = new MenuItem { Header = "喵喵设置" };
         income.Click += delegate { Settings(window,extras,timer); };
         menu.Items.Add(income);
-        var exit = new MenuItem { Header = "退出秒秒喵" };
+        var exit = new MenuItem { Header = "退出喵喵" };
         exit.Click += delegate { window.Close(); };
         menu.Items.Add(exit);
         cat.ContextMenu = menu;
@@ -218,7 +217,7 @@ class CatApp {
         Float(scene,badge,Math.Max(2,178-badge.DesiredSize.Width),interval);
     }
     static void Float(Canvas scene, FrameworkElement bubble, double left, TimeSpan interval) {
-        Canvas.SetLeft(bubble,left); Canvas.SetTop(bubble,53); scene.Children.Add(bubble);
+        bubble.Tag="FloatingBubble"; Canvas.SetLeft(bubble,left); Canvas.SetTop(bubble,53); scene.Children.Add(bubble);
         double ms=Math.Min(940,interval.TotalMilliseconds*.94);
         var scale = new ScaleTransform(.65,.65,18,32);
         bubble.RenderTransform = scale;
