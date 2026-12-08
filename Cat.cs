@@ -118,11 +118,12 @@ class CatApp {
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(savedMs is int && Array.IndexOf(BubbleMs,(int)savedMs)>=0?(int)savedMs:1000) };
         var menu = new ContextMenu { FontFamily=CartoonFont };
         var chat=new CatChat(window,cat,menu);
+        new CatMusic(window,menu);
         chat.ShakeStarting+=delegate {for(int i=scene.Children.Count-1;i>=0;i--){var element=scene.Children[i] as FrameworkElement;if(element!=null && object.Equals(element.Tag,"FloatingBubble"))scene.Children.RemoveAt(i);}};
         var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
         AttachSummary(window,scene,cat,book,extras);
-        timer.Tick += delegate { if(!extras.Quiet && !chat.ShakeVisible) Bubble(scene,timer.Interval); };
-        var memos=new MenuItem { Header="喵喵备忘录" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
+        timer.Tick += delegate { if(!extras.Quiet && !chat.ShakeVisible && IsWorking(DateTime.Now)) Bubble(scene,timer.Interval); };
+        var memos=new MenuItem { Header="喵喵备忘" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
         var income = new MenuItem { Header = "喵喵设置" };
         income.Click += delegate { Settings(window,extras,timer); };
         menu.Items.Add(income);
@@ -138,6 +139,11 @@ class CatApp {
         app.Run(window);
     }
 
+    static bool IsWorking(DateTime now) {
+        var end=now.Date+endTime;
+        if(now>=end) end=end.AddDays(1);
+        return now>=end-TimeSpan.FromHours((double)hours);
+    }
     static double WorkProgress(DateTime now) {
         var shift=TimeSpan.FromHours((double)hours); var end=now.Date+endTime;
         if(now>=end.AddDays(1)-shift) end=end.AddDays(1);
