@@ -22,7 +22,9 @@ partial class CatApp {
         var scene = (Canvas)window.FindName("Scene");
         var cat = (Canvas)window.FindName("Cat");
         LoadIncome();
-        window.Width = 254;
+        const int newsSpace=60;
+        scene.Margin=new Thickness(newsSpace,0,0,0);
+        window.Width = 254+newsSpace;
         window.Height = 260;
         Canvas.SetLeft(cat,100);
         var area = SystemParameters.WorkArea;
@@ -38,11 +40,13 @@ partial class CatApp {
         new CatGames(window,chat,menu);
         chat.ShakeStarting+=delegate {for(int i=scene.Children.Count-1;i>=0;i--){var element=scene.Children[i] as FrameworkElement;if(element!=null && object.Equals(element.Tag,"FloatingBubble"))scene.Children.RemoveAt(i);}};
         var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
+        var weather=new CatWeather(window,scene,AccountKey);
+        var news=new CatNews(window,scene,AccountKey);
         AttachSummary(window,scene,cat,book,extras);
         timer.Tick += delegate { if(!extras.Quiet && !chat.ShakeVisible && IsWorking(DateTime.Now)) Bubble(scene,timer.Interval); };
         var memos=new MenuItem { Header="喵喵备忘" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
         var income = new MenuItem { Header = "喵喵设置" };
-        income.Click += delegate { Settings(window,extras,timer); };
+        income.Click += delegate { Settings(window,extras,timer,weather,news); };
         menu.Items.Add(income);
         var exit = new MenuItem { Header = "退出喵喵" };
         exit.Click += delegate { window.Close(); };

@@ -23,6 +23,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Client\App\Cat.cs;Client\App\Settings.cs"/>
+    <Compile Include="Client\Features\Weather\CatWeather.cs"/>
+    <Compile Include="Client\Features\News\CatNews.cs"/>
     <Compile Include="Client\Desktop\CatExtras.cs;Client\Desktop\Wardrobe.cs;Client\Desktop\WorkTimer.cs"/>
     <Compile Include="Client\Features\Chat\CatChat.cs;Client\Features\Games\CatGames.cs;Client\Features\Memos\MemoBook.cs;Client\Features\Novels\CatNovels.cs"/>
     <Compile Include="Client\Features\Audio\CatMusic.cs;Client\Features\Audio\CatSongs.cs"/>

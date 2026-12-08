@@ -33,12 +33,12 @@ partial class CatApp {
     }
     static readonly int[] BubbleMs={500,1000,2000,3000,5000,10000,30000,60000};
     static bool showTime,showIncome;
-    static void Settings(Window owner,CatExtras extras,DispatcherTimer timer) {
+    static void Settings(Window owner,CatExtras extras,DispatcherTimer timer,CatWeather weather,CatNews news) {
         var ink=new SolidColorBrush(Color.FromRgb(113,74,66));
         var peach=new SolidColorBrush(Color.FromRgb(255,224,170));
         var mint=new SolidColorBrush(Color.FromRgb(155,215,194));
         var dialog=new Window { Title="秒秒喵 · 设置", Owner=owner, WindowStartupLocation=WindowStartupLocation.CenterScreen, Width=360, SizeToContent=SizeToContent.Height, WindowStyle=WindowStyle.None, AllowsTransparency=true, ResizeMode=ResizeMode.NoResize, Topmost=true, Background=Brushes.Transparent, Foreground=ink };
-        dialog.FontFamily=CartoonFont;dialog.Width=446;
+        dialog.FontFamily=CartoonFont;dialog.Width=500;
         var frame=new StackPanel();
         dialog.Content=new Border { Child=frame, Background=Brushes.FloralWhite, BorderBrush=ink, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(18) };
         var bar=new DockPanel();
@@ -63,6 +63,12 @@ partial class CatApp {
         tabs.Items.Add(new TabItem { Header="喵咪装扮",Content=dress,Background=peach,Foreground=ink,Padding=new Thickness(14,6,14,6) });
         tabs.Items.Add(new TabItem { Header="桌面行为",Content=behavior,Background=mint,Foreground=ink,Padding=new Thickness(14,6,14,6) });
         var outfit=Wardrobe.Editor(dress,extras.Outfit,dialog);
+        var sky=new StackPanel();var weatherTab=new TabItem{Header="天气与新闻",Content=new ScrollViewer{Content=sky,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=peach,Padding=new Thickness(8,6,8,6)};tabs.Items.Add(weatherTab);
+        var skyOn=new CheckBox{Content="显示天气气泡",IsChecked=weather.Enabled};sky.Children.Add(skyOn);
+        var autoCity=new CheckBox{Content="自动定位城市（按网络 IP）",IsChecked=weather.AutoCity,Margin=new Thickness(0,5,0,0)};sky.Children.Add(autoCity);
+        var province=Field(sky,"省份（自动定位失败时备用）",weather.Province);var city=Field(sky,"城市（自动定位失败时备用）",weather.City);
+        sky.Children.Add(new TextBlock{Text="腾讯天气 · 每 10 分钟更新",Margin=new Thickness(0,8,0,0),Foreground=ink});
+        var newsOn=new CheckBox{Content="显示新闻快讯（每 10 秒轮播）",IsChecked=news.Enabled,Margin=new Thickness(0,8,0,0)};sky.Children.Add(newsOn);
         var timeBubble=new CheckBox {Content="显示计时气泡",IsChecked=showTime}; behavior.Children.Add(timeBubble);
         var incomeBubble=new CheckBox {Content="显示收入气泡",IsChecked=showIncome,Margin=new Thickness(0,6,0,0)}; behavior.Children.Add(incomeBubble);
         behavior.Children.Add(new TextBlock {Text="气泡间隔",Margin=new Thickness(0,12,0,3)});
@@ -84,11 +90,17 @@ partial class CatApp {
             TimeSpan end;
             if (!TimeSpan.TryParseExact(finish.Text.Trim(),@"hh\:mm",System.Globalization.CultureInfo.InvariantCulture,out end)) { tabs.SelectedIndex=1; MessageBox.Show(dialog,"请输入 00:00 到 23:59 之间的下班时间。"); return; }
             int ms=BubbleMs[interval.SelectedIndex];
+            string prov=province.Text.Trim(),town=city.Text.Trim();bool showWeather=skyOn.IsChecked==true;if(showWeather&&(prov.Length==0||town.Length==0)){tabs.SelectedItem=weatherTab;MessageBox.Show(dialog,"请填写省份和城市。");return;}
             try { Microsoft.Win32.Registry.SetValue(AccountKey,"Income",string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}|{1}|{2}|{3}",p,d,h,end.ToString(@"hh\:mm")));
                 Microsoft.Win32.Registry.SetValue(AccountKey,"Wardrobe1",string.Join(",",outfit));Microsoft.Win32.Registry.SetValue(AccountKey,"Dock",dock.IsChecked==true?1:0);
+                Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherEnabled",showWeather?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherProvince",prov);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherCity",town);
+                Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherAutoCity",autoCity.IsChecked==true?1:0);
+                Microsoft.Win32.Registry.SetValue(AccountKey,"NewsEnabled",newsOn.IsChecked==true?1:0);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"BubbleMs",ms);Microsoft.Win32.Registry.SetValue(AccountKey,"TimeBubble",timeBubble.IsChecked==true?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"IncomeBubble",incomeBubble.IsChecked==true?1:0); }
             catch (UnauthorizedAccessException) { MessageBox.Show(dialog,"无法保存到当前用户设置。"); return; }
             showTime=timeBubble.IsChecked==true; showIncome=incomeBubble.IsChecked==true;
+            weather.Apply(showWeather,prov,town,autoCity.IsChecked==true);
+            news.Apply(newsOn.IsChecked==true);
             extras.Apply(outfit,dock.IsChecked==true); timer.Interval=TimeSpan.FromMilliseconds(ms); timer.IsEnabled=showTime||showIncome;
             pay=p; days=d; hours=h; endTime=end; dialog.DialogResult=true;
         };

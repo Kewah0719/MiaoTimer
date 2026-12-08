@@ -47,13 +47,13 @@ sealed class CatExtras {
         var stretch=new ScaleTransform(1,1,60,70);cat.RenderTransform=stretch;stretch.BeginAnimation(ScaleTransform.ScaleYProperty,new DoubleAnimation(1,1.15,TimeSpan.FromMilliseconds(550)){AutoReverse=true});System.Media.SystemSounds.Asterisk.Play();}
     void Schedule(){if(side!=0&&!hidden&&!dragging){tuck.Stop();tuck.Start();}}
     void Reveal(){if(side==0)return;hidden=false;scene.Clip=null;scene.Background=Brushes.Transparent;w.Left=side<0?bounds.Left:bounds.Right-w.Width;}
-    void Hide(){hidden=true;scene.Background=null;double x=side<0?159:106;scene.Clip=new RectangleGeometry(new Rect(x,76,54,75));w.Left=side<0?bounds.Left-x:bounds.Right-x-54;}
+    void Hide(){hidden=true;scene.Background=null;double x=side<0?159:106;scene.Clip=new RectangleGeometry(new Rect(x,76,54,75));w.Left=(side<0?bounds.Left-x:bounds.Right-x-54)-scene.Margin.Left;}
     public void Drag(){dragging=true;tuck.Stop();scene.Background=null;scene.Clip=null;hidden=false;side=0;
         try{w.DragMove();}finally{dragging=false;}
         if(!enabled)return;
         var cursor=System.Windows.Forms.Cursor.Position;var screen=System.Windows.Forms.Screen.FromPoint(cursor).WorkingArea;
         var a=w.PointFromScreen(new Point(screen.Left,screen.Top));var b=w.PointFromScreen(new Point(screen.Right,screen.Bottom));bounds=new Rect(w.Left+a.X,w.Top+a.Y,b.X-a.X,b.Y-a.Y);
-        if(w.Left+110<=bounds.Left+28)side=-1;else if(w.Left+216>=bounds.Right-28)side=1;
+        double origin=w.Left+scene.Margin.Left;if(origin+110<=bounds.Left+28)side=-1;else if(origin+216>=bounds.Right-28)side=1;
         if(side!=0){w.Top=Math.Max(bounds.Top,Math.Min(w.Top,bounds.Bottom-w.Height));Hide();}
     }
 }
