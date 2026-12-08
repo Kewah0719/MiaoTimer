@@ -1,0 +1,24 @@
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)'==''">Debug</Configuration>
+    <Platform Condition="'$(Platform)'==''">AnyCPU</Platform>
+    <ProjectGuid>{4FC0784D-68E8-421D-BFFD-F68D0D41702E}</ProjectGuid>
+    <OutputType>WinExe</OutputType><AssemblyName>MiaoTimer</AssemblyName><RootNamespace>MiaoTimer</RootNamespace>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion><StartupObject>CatApp</StartupObject><CodePage>65001</CodePage>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <DebugSymbols Condition="'$(Configuration)'=='Debug'">true</DebugSymbols>
+    <DebugType Condition="'$(Configuration)'=='Debug'">full</DebugType>
+    <Optimize Condition="'$(Configuration)'=='Release'">true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Xml"/><Reference Include="System.Xaml"/>
+    <Reference Include="WindowsBase"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/>
+    <Reference Include="System.Windows.Forms"/><Reference Include="System.Drawing"/><Reference Include="System.Net.Http"/><Reference Include="System.Net.Http.WebRequest"/><Reference Include="System.Web.Extensions"/>
+    <Compile Include="Cat.cs;CatChat.cs;CatExtras.cs;MemoBook.cs"/>
+    <EmbeddedResource Include="Cat.xaml"><LogicalName>Cat.xaml</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="MenuTheme.xaml"><LogicalName>MenuTheme.xaml</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="ChatWindow.xaml"><LogicalName>ChatWindow.xaml</LogicalName></EmbeddedResource>
+    <None Include="chat_server.py;lan_chat.py;start-chat.cmd;start-lan-chat.cmd;build.ps1;CHAT.md"/>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
+</Project>

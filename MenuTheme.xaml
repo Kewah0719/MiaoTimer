@@ -1,0 +1,45 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style TargetType="ContextMenu">
+    <Setter Property="Foreground" Value="#714A42"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontWeight" Value="Bold"/>
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="ContextMenu">
+        <Border Background="#FFF9E8" BorderBrush="#714A42" BorderThickness="2" CornerRadius="14" Padding="5" MinWidth="152">
+          <StackPanel>
+            <Border Background="#FFE0AA" CornerRadius="9" Padding="10,5" Margin="0,0,0,3">
+              <TextBlock Text="秒秒猫" FontSize="14"/>
+            </Border>
+            <ItemsPresenter/>
+          </StackPanel>
+        </Border>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+  <Style TargetType="MenuItem">
+    <Setter Property="Foreground" Value="#714A42"/>
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="MenuItem">
+        <Grid>
+          <Border x:Name="Row" Background="Transparent" CornerRadius="8" Padding="7,5" Margin="0,1">
+            <DockPanel>
+              <TextBlock x:Name="Mark" DockPanel.Dock="Left" Text="•" Foreground="#BB805D" Width="19"/>
+              <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Visibility="Collapsed" Text="›" Margin="10,0,0,0"/>
+              <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+            </DockPanel>
+          </Border>
+          <Popup x:Name="PART_Popup" Placement="Right" IsOpen="{TemplateBinding IsSubmenuOpen}" AllowsTransparency="True" Focusable="False">
+            <Border Background="#FFF9E8" BorderBrush="#714A42" BorderThickness="2" CornerRadius="12" Padding="5" MinWidth="99">
+              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+            </Border>
+          </Popup>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="HasItems" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Mark" Property="Text" Value="✓"/><Setter TargetName="Row" Property="Background" Value="#CBEADD"/></Trigger>
+          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="#FFE0AA"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+</ResourceDictionary>
