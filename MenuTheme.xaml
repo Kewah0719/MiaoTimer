@@ -8,7 +8,7 @@
         <Border Background="#FFF9E8" BorderBrush="#714A42" BorderThickness="2" CornerRadius="14" Padding="5" MinWidth="152">
           <StackPanel>
             <Border Background="#FFE0AA" CornerRadius="9" Padding="10,5" Margin="0,0,0,3">
-              <TextBlock Text="秒秒猫" FontSize="14"/>
+              <TextBlock Text="秒秒喵" FontSize="14"/>
             </Border>
             <ItemsPresenter/>
           </StackPanel>

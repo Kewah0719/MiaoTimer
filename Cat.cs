@@ -39,7 +39,7 @@ class CatApp {
         var ink=new SolidColorBrush(Color.FromRgb(113,74,66));
         var peach=new SolidColorBrush(Color.FromRgb(255,224,170));
         var mint=new SolidColorBrush(Color.FromRgb(155,215,194));
-        var dialog=new Window { Title="秒秒猫 · 设置", Owner=owner, WindowStartupLocation=WindowStartupLocation.CenterScreen, Width=360, SizeToContent=SizeToContent.Height, WindowStyle=WindowStyle.None, AllowsTransparency=true, ResizeMode=ResizeMode.NoResize, Topmost=true, Background=Brushes.Transparent, Foreground=ink };
+        var dialog=new Window { Title="秒秒喵 · 设置", Owner=owner, WindowStartupLocation=WindowStartupLocation.CenterScreen, Width=360, SizeToContent=SizeToContent.Height, WindowStyle=WindowStyle.None, AllowsTransparency=true, ResizeMode=ResizeMode.NoResize, Topmost=true, Background=Brushes.Transparent, Foreground=ink };
         dialog.FontFamily=CartoonFont;dialog.Width=446;
         var frame=new StackPanel();
         dialog.Content=new Border { Child=frame, Background=Brushes.FloralWhite, BorderBrush=ink, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(18) };
@@ -53,7 +53,7 @@ class CatApp {
         var heading=new StackPanel { Orientation=Orientation.Horizontal, Background=Brushes.Transparent };
         heading.MouseLeftButtonDown+=delegate { dialog.DragMove(); };
         heading.Children.Add(new System.Windows.Shapes.Rectangle { Width=74, Height=52, Fill=new VisualBrush((Visual)owner.FindName("Cat")) { Stretch=Stretch.Uniform } });
-        heading.Children.Add(new TextBlock { Text="秒秒猫 · 设置", FontSize=21, FontWeight=FontWeights.Bold, Margin=new Thickness(10,0,0,0), VerticalAlignment=VerticalAlignment.Center });
+        heading.Children.Add(new TextBlock { Text="秒秒喵 · 设置", FontSize=21, FontWeight=FontWeights.Bold, Margin=new Thickness(10,0,0,0), VerticalAlignment=VerticalAlignment.Center });
         bar.Children.Add(heading);
         var panel=new StackPanel { Margin=new Thickness(16,0,16,16) }; frame.Children.Add(panel);
         var tabs=new TabControl { Margin=new Thickness(0,12,0,0), Padding=new Thickness(12), Background=Brushes.Ivory, BorderBrush=ink, BorderThickness=new Thickness(2), Height=285 };
@@ -62,9 +62,9 @@ class CatApp {
         tabs.Items.Add(new TabItem { Header="金币收入", Content=money, Background=peach, Foreground=ink, Padding=new Thickness(14,6,14,6) });
         tabs.Items.Add(new TabItem { Header="工作时间", Content=schedule, Background=mint, Foreground=ink, Padding=new Thickness(14,6,14,6) });
         var dress=new StackPanel(); var behavior=new StackPanel();
-        tabs.Items.Add(new TabItem { Header="猫咪装扮",Content=dress,Background=peach,Foreground=ink,Padding=new Thickness(14,6,14,6) });
+        tabs.Items.Add(new TabItem { Header="喵咪装扮",Content=dress,Background=peach,Foreground=ink,Padding=new Thickness(14,6,14,6) });
         tabs.Items.Add(new TabItem { Header="桌面行为",Content=behavior,Background=mint,Foreground=ink,Padding=new Thickness(14,6,14,6) });
-        dress.Children.Add(new TextBlock{Text="猫咪花色"});
+        dress.Children.Add(new TextBlock{Text="喵咪花色"});
         var coat=new ComboBox {ItemsSource=CatExtras.Coats,SelectedIndex=extras.Coat,Margin=new Thickness(0,5,0,12)}; dress.Children.Add(coat);
         var scarf=new CheckBox {Content="戴上草莓围巾",IsChecked=extras.Scarf}; dress.Children.Add(scarf);
         var timeBubble=new CheckBox {Content="显示计时气泡",IsChecked=showTime}; behavior.Children.Add(timeBubble);
@@ -72,7 +72,7 @@ class CatApp {
         behavior.Children.Add(new TextBlock {Text="气泡间隔",Margin=new Thickness(0,12,0,3)});
         var interval=new ComboBox(); foreach(int ms in BubbleMs)interval.Items.Add((ms/1000.0)+" 秒"); interval.SelectedIndex=Array.IndexOf(BubbleMs,(int)timer.Interval.TotalMilliseconds); behavior.Children.Add(interval);
         var dock=new CheckBox {Content="拖到屏幕边缘时自动收纳",IsChecked=extras.Dock,Margin=new Thickness(0,14,0,0)}; behavior.Children.Add(dock);
-        money.Children.Add(new TextBlock { Text="每赚 1 元，小猫就记下 1 枚金币。", Foreground=ink });
+        money.Children.Add(new TextBlock { Text="每赚 1 元，小喵就记下 1 枚金币。", Foreground=ink });
         var salary=Field(money,"月工资（元）",pay==0 ? "" : pay.ToString());
         var workdays=Field(schedule,"每月上班天数",days.ToString());
         var workhours=Field(schedule,"每天工作小时数",hours.ToString());
@@ -127,7 +127,7 @@ class CatApp {
         var income = new MenuItem { Header = "设置" };
         income.Click += delegate { Settings(window,extras,timer); };
         menu.Items.Add(income);
-        var exit = new MenuItem { Header = "退出秒秒猫" };
+        var exit = new MenuItem { Header = "退出秒秒喵" };
         exit.Click += delegate { window.Close(); };
         menu.Items.Add(exit);
         cat.ContextMenu = menu;

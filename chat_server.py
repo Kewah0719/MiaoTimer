@@ -1,4 +1,4 @@
-"""秒秒猫聊天服务。默认仅监听本机；共享部署见 CHAT.md。"""
+"""秒秒喵聊天服务。默认仅监听本机；共享部署见 CHAT.md。"""
 import argparse, hashlib, hmac, json, os, re, secrets, sqlite3, ssl, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -8,6 +8,7 @@ def init(path):
     with closing(sqlite3.connect(path)) as c, c:
         c.executescript('''PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,salt BLOB,hash BLOB);
+        CREATE TABLE IF NOT EXISTS profiles(name TEXT PRIMARY KEY,nick TEXT,bio TEXT,avatar INTEGER);
         CREATE TABLE IF NOT EXISTS sessions(key BLOB PRIMARY KEY,name TEXT,expires INT,seen INT);
         CREATE TABLE IF NOT EXISTS links(a TEXT,b TEXT,creator TEXT,accepted INT,PRIMARY KEY(a,b));
         CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY,src TEXT,dst TEXT,kind TEXT,body TEXT,ts INT);
@@ -18,27 +19,37 @@ def init(path):
 class Error(Exception):
     def __init__(self,msg,status=400): super().__init__(msg); self.status=status
 
+def profile(c,name):
+    row=c.execute('SELECT nick,bio,avatar FROM profiles WHERE name=?',(name,)).fetchone() or (name,'',0)
+    return dict(zip(('nick','bio','avatar'),row))
+
 def action(c, op, d, token, ip):
     now=int(time.time()); key=hashlib.sha256(token.encode()).digest()
     if op in ('login','register'):
         name=d.get('name','').strip(); pw=d.get('password','')
-        if not re.fullmatch(r'[\w-]{2,24}',name) or not 8<=len(pw)<=128: raise Error('账号需 2–24 个字母、汉字、数字、下划线或短横线；密码需 8–128 位。')
+        if not re.fullmatch(r'[\w-]{2,24}',name) or not 6<=len(pw)<=128:
+            if op=='login': raise Error('账号或密码不正确。',403)
+            raise Error('账号需 2–24 个字母、汉字、数字、下划线或短横线；密码需 6–128 位。')
         c.execute('BEGIN IMMEDIATE'); c.execute('DELETE FROM attempts WHERE start<?',(now-60,)); c.execute('INSERT INTO attempts VALUES(?,?,1) ON CONFLICT(ip) DO UPDATE SET count=count+1',(ip,now)); c.commit()
         if c.execute('SELECT count FROM attempts WHERE ip=?',(ip,)).fetchone()[0]>30: raise Error('尝试过多，请稍后再试。',429)
         rec=c.execute('SELECT salt,hash FROM users WHERE name=?',(name,)).fetchone(); salt=rec[0] if rec else secrets.token_bytes(16); digest=hashlib.pbkdf2_hmac('sha256',pw.encode(),salt,600000)
         if op=='register':
             if not c.execute('INSERT OR IGNORE INTO users VALUES(?,?,?)',(name,salt,digest)).rowcount: raise Error('账号已存在。')
         elif not rec or not hmac.compare_digest(rec[1],digest): raise Error('账号或密码不正确。',403)
-        token=secrets.token_urlsafe(32); c.execute('DELETE FROM sessions WHERE expires<=?',(now,)); c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).digest(),name,now+7*86400,now)); return dict(token=token,name=name,baseline=c.execute('SELECT coalesce(max(id),0) FROM msgs WHERE dst=?',(name,)).fetchone()[0])
+        token=secrets.token_urlsafe(32); c.execute('DELETE FROM sessions WHERE expires<=?',(now,)); c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).digest(),name,now+7*86400,now)); return dict(token=token,name=name,profile=profile(c,name),baseline=c.execute('SELECT coalesce(max(id),0) FROM msgs WHERE dst=?',(name,)).fetchone()[0])
     c.execute('BEGIN IMMEDIATE'); rec=c.execute('SELECT name FROM sessions WHERE key=? AND expires>?',(key,now)).fetchone()
     if not rec: raise Error('登录已过期，请重新登录。',401)
     me=rec[0]; c.execute('UPDATE sessions SET seen=? WHERE key=?',(now,key))
     if op=='logout': c.execute('DELETE FROM sessions WHERE key=?',(key,)); return {}
+    if op=='profile':
+        nick=d.get('nick','').strip();bio=d.get('bio','').strip();avatar=d.get('avatar')
+        if not 1<=len(nick)<=24 or len(bio)>80 or type(avatar)!=int or not 0<=avatar<6: raise Error('昵称需 1–24 字，签名最多 80 字，请选择有效头像。')
+        c.execute('INSERT OR REPLACE INTO profiles VALUES(?,?,?,?)',(me,nick,bio,avatar));return dict(profile=profile(c,me))
     if op=='sync':
         friends=[]; requests=[]; pending=[]
         for a,b,creator,accepted in c.execute('SELECT * FROM links WHERE a=? OR b=?',(me,me)):
             other=b if a==me else a
-            if accepted: friends.append(dict(name=other,online=bool(c.execute('SELECT 1 FROM sessions WHERE name=? AND seen>? AND expires>? LIMIT 1',(other,now-25,now)).fetchone())))
+            if accepted: friends.append(dict(name=other,online=bool(c.execute('SELECT 1 FROM sessions WHERE name=? AND seen>? AND expires>? LIMIT 1',(other,now-25,now)).fetchone()),**profile(c,other)))
             else: (pending if creator==me else requests).append(other)
         rows=c.execute('SELECT id,src,dst,kind,body,ts FROM msgs WHERE (src=? OR dst=?) AND id>? ORDER BY id LIMIT 250',(me,me,int(d.get('after',0))))
         return dict(friends=friends,requests=requests,pending=pending,messages=[dict(zip(('id','src','dst','kind','body','ts'),r)) for r in rows])

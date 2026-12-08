@@ -43,7 +43,7 @@ sealed class MemoBook {
         try {
             Registry.SetValue(key,"Memos",notes.Select(n=>n.Due.ToString("yyyyMMddHHmmss",CultureInfo.InvariantCulture)+"|"+(n.Seen?"1":"0")+"|"+n.Text).ToArray(),RegistryValueKind.MultiString);
             return true;
-        } catch(Exception ex) { MessageBox.Show(parent,"备忘录未能写入："+ex.Message,"秒秒猫"); return false; }
+        } catch(Exception ex) { MessageBox.Show(parent,"备忘录未能写入："+ex.Message,"秒秒喵"); return false; }
     }
     static Button Button(string text,Brush color) {
         return new Button { Content=text,Background=color,Foreground=Ink,BorderBrush=Ink,Padding=new Thickness(10,4,10,4),Margin=new Thickness(0,3,5,3),Cursor=Cursors.Hand };
@@ -65,7 +65,7 @@ sealed class MemoBook {
     public void OpenToday() { Open(); calendar.SelectedDate=DateTime.Today; calendar.DisplayDate=DateTime.Today; }
     public void Open() {
         if(editor!=null) { editor.Activate(); return; }
-        StackPanel body; editor=Card("秒秒猫 · 备忘录",470,out body);
+        StackPanel body; editor=Card("秒秒喵 · 备忘录",470,out body);
         var day=new System.Windows.Controls.Calendar { SelectedDate=DateTime.Today,Language=System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN"),HorizontalAlignment=HorizontalAlignment.Left };
         calendar=day;
         var columns=new DockPanel(); body.Children.Add(columns); columns.Children.Add(day);
