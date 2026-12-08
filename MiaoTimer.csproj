@@ -6,6 +6,7 @@
     <OutputType>WinExe</OutputType><AssemblyName>MiaoTimer</AssemblyName><RootNamespace>MiaoTimer</RootNamespace>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion><StartupObject>CatApp</StartupObject><CodePage>65001</CodePage>
     <OutputPath>bin\$(Configuration)\</OutputPath>
+    <ApplicationIcon>MiaoTimer.ico</ApplicationIcon>
     <DebugSymbols Condition="'$(Configuration)'=='Debug'">true</DebugSymbols>
     <DebugType Condition="'$(Configuration)'=='Debug'">full</DebugType>
     <Optimize Condition="'$(Configuration)'=='Release'">true</Optimize>
@@ -15,6 +16,7 @@
     <Reference Include="WindowsBase"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/>
     <Reference Include="System.Windows.Forms"/><Reference Include="System.Drawing"/><Reference Include="System.Net.Http"/><Reference Include="System.Net.Http.WebRequest"/><Reference Include="System.Web.Extensions"/>
     <Compile Include="Cat.cs;CatChat.cs;CatExtras.cs;MemoBook.cs"/>
+    <None Include="MiaoTimer.ico"/>
     <EmbeddedResource Include="Cat.xaml"><LogicalName>Cat.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="MenuTheme.xaml"><LogicalName>MenuTheme.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="ChatWindow.xaml"><LogicalName>ChatWindow.xaml</LogicalName></EmbeddedResource>
