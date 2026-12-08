@@ -7,12 +7,13 @@
       <ControlTemplate TargetType="ContextMenu">
         <Border Background="#FFF9E8" BorderBrush="#714A42" BorderThickness="2" CornerRadius="14" Padding="5" MinWidth="152">
           <StackPanel>
-            <Border Background="#FFE0AA" CornerRadius="9" Padding="10,5" Margin="0,0,0,3">
-              <TextBlock Text="秒秒喵" FontSize="14"/>
+            <Border Name="MenuHeading" Background="#FFE0AA" CornerRadius="9" Padding="10,5" Margin="0,0,0,3">
+              <TextBlock Text="{TemplateBinding Tag}" FontSize="14"/>
             </Border>
             <ItemsPresenter/>
           </StackPanel>
         </Border>
+        <ControlTemplate.Triggers><Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="MenuHeading" Property="Visibility" Value="Collapsed"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value></Setter>
   </Style>

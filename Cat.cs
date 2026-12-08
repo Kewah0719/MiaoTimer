@@ -119,6 +119,8 @@ class CatApp {
         var menu = new ContextMenu { FontFamily=CartoonFont };
         var chat=new CatChat(window,cat,menu);
         new CatMusic(window,menu);
+        new CatNovels(window,menu);
+        new CatGames(window,chat,menu);
         chat.ShakeStarting+=delegate {for(int i=scene.Children.Count-1;i>=0;i--){var element=scene.Children[i] as FrameworkElement;if(element!=null && object.Equals(element.Tag,"FloatingBubble"))scene.Children.RemoveAt(i);}};
         var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
         AttachSummary(window,scene,cat,book,extras);

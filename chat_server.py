@@ -12,6 +12,9 @@ def init(path):
         CREATE TABLE IF NOT EXISTS sessions(key BLOB PRIMARY KEY,name TEXT,expires INT,seen INT);
         CREATE TABLE IF NOT EXISTS links(a TEXT,b TEXT,creator TEXT,accepted INT,PRIMARY KEY(a,b));
         CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY,src TEXT,dst TEXT,kind TEXT,body TEXT,ts INT);
+        CREATE TABLE IF NOT EXISTS gomoku(id INTEGER PRIMARY KEY,black TEXT,white TEXT,state TEXT,moves TEXT,created INT,rev INT);
+        CREATE INDEX IF NOT EXISTS gomoku_black ON gomoku(black,id);
+        CREATE INDEX IF NOT EXISTS gomoku_white ON gomoku(white,id);
         CREATE INDEX IF NOT EXISTS recipients ON msgs(dst,id);
         CREATE INDEX IF NOT EXISTS senders ON msgs(src,id);
         CREATE TABLE IF NOT EXISTS attempts(ip TEXT PRIMARY KEY,start INT,count INT);''')
@@ -22,6 +25,42 @@ class Error(Exception):
 def profile(c,name):
     row=c.execute('SELECT nick,bio,avatar FROM profiles WHERE name=?',(name,)).fetchone() or (name,'',0)
     return dict(zip(('nick','bio','avatar'),row))
+
+def latest_game(c,me,now):
+    c.execute("UPDATE gomoku SET state='expired',rev=rev+1 WHERE state='invite' AND created<? AND (black=? OR white=?)",(now-300,me,me))
+    row=c.execute('SELECT id,black,white,state,moves,rev FROM gomoku WHERE black=? OR white=? ORDER BY id DESC LIMIT 1',(me,me)).fetchone()
+    if row: return dict(id=row[0],black=row[1],white=row[2],state=row[3],moves=json.loads(row[4]),rev=row[5])
+
+def gomoku_action(c,op,d,me,now):
+    g=latest_game(c,me,now)
+    if op=='game_invite':
+        peer=d.get('peer','');a,b=sorted((me,peer))
+        if not c.execute('SELECT 1 FROM links WHERE a=? AND b=? AND accepted=1',(a,b)).fetchone():raise Error('只能邀请已添加的好友。')
+        if not c.execute('SELECT 1 FROM sessions WHERE name=? AND seen>? AND expires>?',(peer,now-25,now)).fetchone():raise Error('好友当前不在线。')
+        if any(x and x['state'] in ('invite','playing') for x in (g,latest_game(c,peer,now))):raise Error('有一方正在对局或等待邀请。')
+        c.execute("INSERT INTO gomoku(black,white,state,moves,created,rev) VALUES(?,?,'invite','[]',?,1)",(me,peer,now))
+    else:
+        if not g or g['id']!=d.get('id'):raise Error('对局已变更，请刷新。')
+        state=g['state'];moves=g['moves']
+        if op in ('game_accept','game_decline') and state=='invite' and me==g['white']:state='playing' if op=='game_accept' else 'declined'
+        elif op=='game_leave' and state=='invite' and me==g['black']:state='cancelled'
+        elif op=='game_leave' and state=='playing':state='black_resigned' if me==g['black'] else 'white_resigned'
+        elif op=='game_move' and state=='playing':
+            if me!=g[('black','white')[len(moves)%2]]:raise Error('还没轮到你。')
+            p=d.get('pos');
+            if type(p)!=int or not 0<=p<225 or p in moves or d.get('rev')!=g['rev']:raise Error('落点无效或棋局已更新。')
+            stone=len(moves)%2;moves.append(p);own=set(moves[stone::2]);x,y=p%15,p//15
+            for dx,dy in ((1,0),(0,1),(1,1),(1,-1)):
+                count=1
+                for sign in (-1,1):
+                    xx,yy=x+dx*sign,y+dy*sign
+                    while 0<=xx<15 and 0<=yy<15 and yy*15+xx in own:
+                        count+=1;xx+=dx*sign;yy+=dy*sign
+                if count>=5:state=('black_won','white_won')[stone];break
+            if state=='playing' and len(moves)==225:state='draw'
+        else:raise Error('当前不能执行此操作。')
+        c.execute('UPDATE gomoku SET state=?,moves=?,rev=rev+1 WHERE id=?',(state,json.dumps(moves),g['id']))
+    return dict(game=latest_game(c,me,now))
 
 def action(c, op, d, token, ip):
     now=int(time.time()); key=hashlib.sha256(token.encode()).digest()
@@ -41,6 +80,7 @@ def action(c, op, d, token, ip):
     if not rec: raise Error('登录已过期，请重新登录。',401)
     me=rec[0]; c.execute('UPDATE sessions SET seen=? WHERE key=?',(now,key))
     if op=='logout': c.execute('DELETE FROM sessions WHERE key=?',(key,)); return {}
+    if op.startswith('game_'): return gomoku_action(c,op,d,me,now)
     if op=='profile':
         nick=d.get('nick','').strip();bio=d.get('bio','').strip();avatar=d.get('avatar')
         if not 1<=len(nick)<=24 or len(bio)>80 or type(avatar)!=int or not 0<=avatar<6: raise Error('昵称需 1–24 字，签名最多 80 字，请选择有效头像。')
@@ -52,7 +92,7 @@ def action(c, op, d, token, ip):
             if accepted: friends.append(dict(name=other,online=bool(c.execute('SELECT 1 FROM sessions WHERE name=? AND seen>? AND expires>? LIMIT 1',(other,now-25,now)).fetchone()),**profile(c,other)))
             else: (pending if creator==me else requests).append(other)
         rows=c.execute('SELECT id,src,dst,kind,body,ts FROM msgs WHERE (src=? OR dst=?) AND id>? ORDER BY id LIMIT 250',(me,me,int(d.get('after',0))))
-        return dict(profile=profile(c,me),friends=friends,requests=requests,pending=pending,messages=[dict(zip(('id','src','dst','kind','body','ts'),r)) for r in rows])
+        return dict(game=latest_game(c,me,now),profile=profile(c,me),friends=friends,requests=requests,pending=pending,messages=[dict(zip(('id','src','dst','kind','body','ts'),r)) for r in rows])
     peer=d.get('peer','').strip(); a,b=sorted((me,peer)); link=c.execute('SELECT creator,accepted FROM links WHERE a=? AND b=?',(a,b)).fetchone()
     if op=='request':
         if peer==me or not c.execute('SELECT 1 FROM users WHERE name=?',(peer,)).fetchone(): raise Error('请选择存在的其他账号。')

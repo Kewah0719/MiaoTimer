@@ -20,7 +20,11 @@ sealed class CatChat {
     class Friend:Profile { public string name {get;set;} public bool online {get;set;} public string DisplayName {get{return string.IsNullOrWhiteSpace(nick)?name:nick;}} public string Presence {get{return online?"在线":"离线";}} public override string ToString(){return Face+" "+DisplayName+"\n"+Presence+" · "+name+"\n"+bio;} }
     Profile myProfile;
     class Msg { public int id {get;set;} public string src {get;set;} public string dst {get;set;} public string kind {get;set;} public string body {get;set;} public long ts {get;set;} }
-    class Reply {public Profile profile {get;set;} public string token {get;set;} public string name {get;set;} public int baseline {get;set;} public string error {get;set;} public Friend[] friends {get;set;} public string[] requests {get;set;} public string[] pending {get;set;} public Msg[] messages {get;set;} }
+    class Reply {public GomokuState game {get;set;} public Profile profile {get;set;} public string token {get;set;} public string name {get;set;} public int baseline {get;set;} public string error {get;set;} public Friend[] friends {get;set;} public string[] requests {get;set;} public string[] pending {get;set;} public Msg[] messages {get;set;} }
+    public string PlayerName {get{return me;}}
+    public event Action<GomokuState,string[]> GameSync;
+    public void OpenLogin(){Open();}
+    public async Task<GomokuState> GameAction(string op,object payload){var session=token;if(session==null||me==null)throw new Exception("请先登录喵喵聊天。");var r=await Api("game_"+op,payload);if(token!=session)throw new Exception("当前账号已变更。");if(r.game==null)throw new Exception("请更新并重启聊天服务。");return r.game;}
     HttpClient http; string configured,endpoint;
     void ConfigureTransport(){
         if(configured==url)return;var u=new Uri(url);var handler=new WebRequestHandler {AllowAutoRedirect=false};
@@ -35,9 +39,15 @@ sealed class CatChat {
     string url,token,me; bool polling; int after,baseline; readonly List<Msg> history=new List<Msg>();
     public CatChat(Window owner,Canvas cat,ContextMenu menu){this.owner=owner;this.cat=cat;entry=new MenuItem {Header="喵喵聊天"};menu.Items.Add(entry);entry.Click+=delegate {Open();};timer.Tick+=async delegate {await Sync();};owner.Loaded+=delegate{if(Registry.GetValue(ServerKey,"ChatSession",null) is byte[])Open(false);};owner.Closed+=delegate {timer.Stop();if(w!=null){closing=true;w.Close();}};}
     bool closing;
+    string jumpTo;
     readonly HashSet<string> unread=new HashSet<string>();
     readonly SolidColorBrush unreadInk=new SolidColorBrush(Colors.ForestGreen);
     void RefreshUnread(){
+        if(jumpTo!=null && friends!=null && conversations!=null){
+            var peer=friends.Items.Cast<Friend>().FirstOrDefault(f=>f.name==jumpTo);
+            if(peer==null)return; // A restored session may still be loading its friend list.
+            jumpTo=null;friends.SelectedItem=peer;friends.ScrollIntoView(peer);SwitchPage(false);
+        }
         if(w!=null && w.IsActive && w.WindowState!=WindowState.Minimized && conversations!=null && conversations.IsVisible && friends!=null && unread.Remove(Selected()) && rememberSession)SaveSession();
         if(unread.Count>0 && !unreadInk.HasAnimatedProperties){
             entry.Foreground=unreadInk;
@@ -51,7 +61,9 @@ sealed class CatChat {
         ((Button)w.FindName("MinimizeChat")).Click+=delegate{w.WindowState=WindowState.Minimized;};
         var portrait=(FrameworkElement)w.FindName("Portrait");portrait.MouseLeftButtonDown+=(s,e)=>{if(token!=null && chatPages!=null && chatPages.IsVisible){e.Handled=true;SwitchPage(false);draft.Focus();}};
         w.Activated+=delegate{RefreshUnread();};w.MaxWidth=SystemParameters.WorkArea.Width-12;SetupGear((Button)w.FindName("Gear"));
-        w.Closing+=(s,e)=>{if(!closing){e.Cancel=true;w.Hide();}};Login();Restore();} if(show){w.Show();if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;w.Activate();RefreshUnread();}}
+        w.Closing+=(s,e)=>{if(!closing){e.Cancel=true;w.Hide();}};Login();Restore();} if(show){
+            var latest=history.LastOrDefault(m=>m.dst==me && unread.Contains(m.src));jumpTo=latest!=null?latest.src:unread.FirstOrDefault();
+            RefreshUnread();w.Show();if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;w.Activate();RefreshUnread();}}
     void Page(string title){panel=(StackPanel)w.FindName("PageBody");panel.Children.Clear();((TextBlock)w.FindName("Subtitle")).Text=title.Replace("喵友聊天 · ","");info=new TextBlock {TextWrapping=TextWrapping.Wrap,Foreground=Brushes.Teal,Margin=new Thickness(0,2,0,4)};panel.Children.Add(info);}
     TextBox Field(string label,string val){panel.Children.Add(new TextBlock {Text=label});var t=new TextBox {Text=val,Padding=new Thickness(4),Margin=new Thickness(0,1,0,4)};panel.Children.Add(t);return t;}
     StackPanel Row(){var row=new StackPanel {Orientation=Orientation.Horizontal};panel.Children.Add(row);return row;}
@@ -76,7 +88,7 @@ sealed class CatChat {
             }else{restored=await Api("sync",new{after=int.MaxValue});if(closing)return;baseline=int.Parse(data[4]);unread.UnionWith(json.Deserialize<string[]>(data[5]));}
             me=data[1];myProfile=restored.profile??json.Deserialize<Profile>(data[3]);rememberSession=true;SaveSession();Chat();timer.Start();await Sync();}
         catch(Exception){bool expired=token==null;token=null;info.Text=expired?"请重新登录。":"自动登录未完成，请检查连接或手动登录。";}finally{form.IsEnabled=true;}}
-    void Reset(){timer.Stop();rememberSession=false;Forget();token=null;me=null;after=0;history.Clear();unread.Clear();RefreshUnread();Login();}
+    void Reset(){timer.Stop();rememberSession=false;Forget();token=null;me=null;after=0;jumpTo=null;history.Clear();unread.Clear();RefreshUnread();if(GameSync!=null)GameSync(null,new string[0]);Login();}
     const string ServerKey=@"HKEY_CURRENT_USER\Software\MiaoTimer";
     string SavedServer(){return (string)Registry.GetValue(ServerKey,"ChatServer","http://127.0.0.1:8765");}
     void ClearSavedLogin(){using(var k=Registry.CurrentUser.OpenSubKey(@"Software\MiaoTimer",true)){if(k!=null)k.DeleteValue("SavedLogin",false);}}
@@ -151,5 +163,5 @@ sealed class CatChat {
         var popup=new System.Windows.Controls.Primitives.Popup {PlacementTarget=cat,Placement=System.Windows.Controls.Primitives.PlacementMode.Top,AllowsTransparency=true,IsHitTestVisible=false,Child=new Border {CornerRadius=new CornerRadius(12),BorderBrush=Brushes.Sienna,BorderThickness=new Thickness(2),Background=Brushes.Cornsilk,Padding=new Thickness(9,5,9,5),Child=new TextBlock {Text=name+" 抖了你一下",FontFamily=owner.FontFamily,Foreground=Brushes.SaddleBrown,MaxWidth=225,TextWrapping=TextWrapping.Wrap}}};
         popup.IsOpen=true;var hold=new DispatcherTimer {Interval=TimeSpan.FromSeconds(3)};hold.Tick+=delegate{hold.Stop();popup.IsOpen=false;showingShake=false;ShowCatShake();};hold.Start();
     }
-    async Task Sync(){if(token==null||polling)return;string session=token;polling=true;try{var r=await Api("sync",new{after=after});if(token!=session)return;var p=Selected();if(!friends.Items.Cast<Friend>().Select(f=>f.ToString()).SequenceEqual(r.friends.Select(f=>f.ToString()))){friends.ItemsSource=r.friends;friends.SelectedItem=r.friends.FirstOrDefault(f=>f.name==p)??r.friends.FirstOrDefault();}if(!requests.Items.Cast<string>().SequenceEqual(r.requests)){var prev=requests.SelectedItem as string;requests.ItemsSource=r.requests;requests.SelectedItem=r.requests.Contains(prev)?prev:r.requests.FirstOrDefault();}pending.Text="收到申请："+r.requests.Length+(r.pending.Length==0?"":" · 等待同意："+string.Join("、",r.pending));foreach(var m in r.messages){history.Add(m);after=m.id;if(m.dst==me&&m.id>baseline){unread.Add(m.src);RefreshUnread();if(m.kind=="shake"&&DateTime.UtcNow.Subtract(new DateTime(1970,1,1).AddSeconds(m.ts)).TotalSeconds<30)ReceiveShake(m.src);}}if(r.messages.Length>0){ShowLog();if(rememberSession && after>baseline)SaveSession();}if(info.Text.StartsWith("连接中断"))info.Text="已重新连接";}catch(Exception ex){if(token==session)info.Text="连接中断，正在重试："+ex.Message;}finally{polling=false;}}
+    async Task Sync(){if(token==null||polling)return;string session=token;polling=true;try{var r=await Api("sync",new{after=after});if(token!=session)return;if(GameSync!=null)GameSync(r.game,r.friends.Where(f=>f.online).Select(f=>f.name).ToArray());var p=Selected();if(!friends.Items.Cast<Friend>().Select(f=>f.ToString()).SequenceEqual(r.friends.Select(f=>f.ToString()))){friends.ItemsSource=r.friends;friends.SelectedItem=r.friends.FirstOrDefault(f=>f.name==p)??r.friends.FirstOrDefault();}if(!requests.Items.Cast<string>().SequenceEqual(r.requests)){var prev=requests.SelectedItem as string;requests.ItemsSource=r.requests;requests.SelectedItem=r.requests.Contains(prev)?prev:r.requests.FirstOrDefault();}pending.Text="收到申请："+r.requests.Length+(r.pending.Length==0?"":" · 等待同意："+string.Join("、",r.pending));foreach(var m in r.messages){history.Add(m);after=m.id;if(m.dst==me&&m.id>baseline){unread.Add(m.src);RefreshUnread();if(m.kind=="shake"&&DateTime.UtcNow.Subtract(new DateTime(1970,1,1).AddSeconds(m.ts)).TotalSeconds<30)ReceiveShake(m.src);}}if(r.messages.Length>0){ShowLog();if(rememberSession && after>baseline)SaveSession();}if(info.Text.StartsWith("连接中断"))info.Text="已重新连接";}catch(Exception ex){if(token==session)info.Text="连接中断，正在重试："+ex.Message;}finally{polling=false;}}
 }
