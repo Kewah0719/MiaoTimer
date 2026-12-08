@@ -15,7 +15,7 @@
 只部署一份共享服务，让双方填写相同的 HTTPS 地址。服务机需有域名、与域名匹配且客户端信任的证书，以及可达的端口。例如：
 
 ```sh
-python chat_server.py --host 0.0.0.0 --port 8765 --cert fullchain.pem --key privkey.pem
+python Server/chat_server.py --host 0.0.0.0 --port 8765 --cert fullchain.pem --key privkey.pem
 ```
 
 客户端填写 `https://你的域名:8765`。也可以在同机使用 HTTPS 反向代理转发到默认的本机监听地址。`127.0.0.1` 只指当前电脑，两台电脑分别启动本机服务不会互通。

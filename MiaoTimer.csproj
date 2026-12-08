@@ -6,17 +6,12 @@
     <OutputType>WinExe</OutputType><AssemblyName>MiaoTimer</AssemblyName><RootNamespace>MiaoTimer</RootNamespace>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion><StartupObject>CatApp</StartupObject><CodePage>65001</CodePage>
     <OutputPath>bin\$(Configuration)\</OutputPath>
-    <ApplicationIcon>MiaoTimer.ico</ApplicationIcon>
+    <ApplicationIcon>Client\Resources\MiaoTimer.ico</ApplicationIcon>
     <DebugSymbols Condition="'$(Configuration)'=='Debug'">true</DebugSymbols>
     <DebugType Condition="'$(Configuration)'=='Debug'">full</DebugType>
     <Optimize Condition="'$(Configuration)'=='Release'">true</Optimize>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="CatNovels.cs"/>
-    <Compile Include="CatGames.cs"/>
-    <EmbeddedResource Include="GameWindow.xaml"><LogicalName>GameWindow.xaml</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="NovelCatalog.json"><LogicalName>NovelCatalog.json</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="NovelWindow.xaml"><LogicalName>NovelWindow.xaml</LogicalName></EmbeddedResource>
     <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>packages\Microsoft.Web.WebView2.1.0.2903.40\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath></Reference>
     <Reference Include="Microsoft.Web.WebView2.Wpf"><HintPath>packages\Microsoft.Web.WebView2.1.0.2903.40\lib\net462\Microsoft.Web.WebView2.Wpf.dll</HintPath></Reference>
     <Content Include="packages\Microsoft.Web.WebView2.1.0.2903.40\runtimes\**\WebView2Loader.dll"><Link>runtimes\%(RecursiveDir)%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
@@ -25,13 +20,23 @@
     <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Xml"/><Reference Include="System.Xaml"/>
     <Reference Include="WindowsBase"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/>
     <Reference Include="System.Windows.Forms"/><Reference Include="System.Drawing"/><Reference Include="System.Net.Http"/><Reference Include="System.Net.Http.WebRequest"/><Reference Include="System.Web.Extensions"/>
-    <Compile Include="Cat.cs;CatChat.cs;CatExtras.cs;MemoBook.cs;Wardrobe.cs;CatMusic.cs"/>
-    <None Include="MiaoTimer.ico"/>
-    <EmbeddedResource Include="Cat.xaml"><LogicalName>Cat.xaml</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="MenuTheme.xaml"><LogicalName>MenuTheme.xaml</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="ChatWindow.xaml"><LogicalName>ChatWindow.xaml</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="MusicWindow.xaml"><LogicalName>MusicWindow.xaml</LogicalName></EmbeddedResource>
-    <None Include="chat_server.py;lan_chat.py;start-chat.cmd;start-lan-chat.cmd;build.ps1;CHAT.md"/>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Client\App\Cat.cs;Client\App\Settings.cs"/>
+    <Compile Include="Client\Desktop\CatExtras.cs;Client\Desktop\Wardrobe.cs;Client\Desktop\WorkTimer.cs"/>
+    <Compile Include="Client\Features\Chat\CatChat.cs;Client\Features\Games\CatGames.cs;Client\Features\Memos\MemoBook.cs;Client\Features\Novels\CatNovels.cs"/>
+    <Compile Include="Client\Features\Audio\CatMusic.cs;Client\Features\Audio\CatSongs.cs"/>
+    <EmbeddedResource Include="Client\Desktop\Cat.xaml"><LogicalName>Cat.xaml</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Client\Resources\MenuTheme.xaml"><LogicalName>MenuTheme.xaml</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Client\Features\Chat\ChatWindow.xaml"><LogicalName>ChatWindow.xaml</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Client\Features\Audio\MusicWindow.xaml"><LogicalName>MusicWindow.xaml</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Client\Features\Games\GameWindow.xaml"><LogicalName>GameWindow.xaml</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Client\Features\Novels\NovelCatalog.json"><LogicalName>NovelCatalog.json</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Client\Features\Novels\NovelWindow.xaml"><LogicalName>NovelWindow.xaml</LogicalName></EmbeddedResource>
+    <None Include="Client\Resources\MiaoTimer.ico;Server\chat_server.py;Server\lan_chat.py;Docs\CHAT.md;README.md"/>
+    <None Include="start-chat.cmd"><Link>Scripts\start-chat.cmd</Link></None>
+    <None Include="start-lan-chat.cmd"><Link>Scripts\start-lan-chat.cmd</Link></None>
+    <None Include="build.ps1"><Link>Scripts\build.ps1</Link></None>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
 </Project>

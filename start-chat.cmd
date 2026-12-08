@@ -1,4 +1,4 @@
 @echo off
 cd /d "%~dp0"
-python chat_server.py
+python "Server\chat_server.py"
 pause

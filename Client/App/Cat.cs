@@ -1,0 +1,59 @@
+using System;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+
+partial class CatApp {
+    static readonly FontFamily CartoonFont = new FontFamily("Comic Sans MS, YouYuan, Microsoft YaHei UI");
+    const string AccountKey = @"HKEY_CURRENT_USER\Software\MiaoTimer";
+    [STAThread] static void Main() {
+        var app = new Application();
+        using (var xml = Assembly.GetExecutingAssembly().GetManifestResourceStream("MenuTheme.xaml"))
+            app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(xml));
+        Window window;
+        using (var xml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Cat.xaml"))
+            window = (Window)XamlReader.Load(xml);
+        window.FontFamily=CartoonFont;
+        var scene = (Canvas)window.FindName("Scene");
+        var cat = (Canvas)window.FindName("Cat");
+        LoadIncome();
+        window.Width = 254;
+        window.Height = 260;
+        Canvas.SetLeft(cat,100);
+        var area = SystemParameters.WorkArea;
+        window.Left = area.Right - window.Width - 30;
+        window.Top = area.Bottom - window.Height - 20;
+        var book=new MemoBook(window,AccountKey);
+        var savedMs=Microsoft.Win32.Registry.GetValue(AccountKey,"BubbleMs",1000);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(savedMs is int && Array.IndexOf(BubbleMs,(int)savedMs)>=0?(int)savedMs:1000) };
+        var menu = new ContextMenu { FontFamily=CartoonFont };
+        var chat=new CatChat(window,cat,menu);
+        new CatMusic(window,menu);
+        new CatNovels(window,menu);
+        new CatGames(window,chat,menu);
+        chat.ShakeStarting+=delegate {for(int i=scene.Children.Count-1;i>=0;i--){var element=scene.Children[i] as FrameworkElement;if(element!=null && object.Equals(element.Tag,"FloatingBubble"))scene.Children.RemoveAt(i);}};
+        var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
+        AttachSummary(window,scene,cat,book,extras);
+        timer.Tick += delegate { if(!extras.Quiet && !chat.ShakeVisible && IsWorking(DateTime.Now)) Bubble(scene,timer.Interval); };
+        var memos=new MenuItem { Header="喵喵备忘" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
+        var income = new MenuItem { Header = "喵喵设置" };
+        income.Click += delegate { Settings(window,extras,timer); };
+        menu.Items.Add(income);
+        var exit = new MenuItem { Header = "退出喵喵" };
+        exit.Click += delegate { window.Close(); };
+        menu.Items.Add(exit);
+        cat.ContextMenu = menu;
+        var previous=Microsoft.Win32.Registry.GetValue(AccountKey,"Bubbles",1);
+        showTime=!object.Equals(Microsoft.Win32.Registry.GetValue(AccountKey,"TimeBubble",previous),0);
+        showIncome=!object.Equals(Microsoft.Win32.Registry.GetValue(AccountKey,"IncomeBubble",previous),0);
+        window.Loaded += delegate { timer.IsEnabled=showTime||showIncome; };
+        window.Closed += delegate { timer.Stop(); };
+        app.Run(window);
+    }
+
+}

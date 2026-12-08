@@ -1,0 +1,97 @@
+using System;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+
+partial class CatApp {
+    static decimal pay, days = 22, hours = 8;
+    static TimeSpan endTime = TimeSpan.FromHours(18);
+    static bool Valid(decimal p, decimal d, decimal h) {
+        return p >= .01m && p <= 1000000000m && d >= .01m && d <= 31 && h >= .01m && h <= 24;
+    }
+    static void LoadIncome() {
+        var raw = Microsoft.Win32.Registry.GetValue(AccountKey,"Income",null) as string;
+        if (raw == null) return;
+        var v = raw.Split('|');
+        decimal p,d,h;
+        var style = System.Globalization.NumberStyles.Number;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        if ((v.Length == 3 || v.Length == 4) && decimal.TryParse(v[0],style,culture,out p) && decimal.TryParse(v[1],style,culture,out d) && decimal.TryParse(v[2],style,culture,out h) && Valid(p==0?1:p,d,h)) {
+            pay=p; days=d; hours=h;
+            TimeSpan end;
+            if (v.Length == 4 && TimeSpan.TryParseExact(v[3],@"hh\:mm",culture,out end)) endTime=end;
+        }
+    }
+    static TextBox Field(StackPanel panel, string title, string value) {
+        panel.Children.Add(new TextBlock { Text=title, Margin=new Thickness(0,10,0,3) });
+        var box=new TextBox { Text=value, Padding=new Thickness(5) }; panel.Children.Add(box); return box;
+    }
+    static readonly int[] BubbleMs={500,1000,2000,3000,5000,10000,30000,60000};
+    static bool showTime,showIncome;
+    static void Settings(Window owner,CatExtras extras,DispatcherTimer timer) {
+        var ink=new SolidColorBrush(Color.FromRgb(113,74,66));
+        var peach=new SolidColorBrush(Color.FromRgb(255,224,170));
+        var mint=new SolidColorBrush(Color.FromRgb(155,215,194));
+        var dialog=new Window { Title="秒秒喵 · 设置", Owner=owner, WindowStartupLocation=WindowStartupLocation.CenterScreen, Width=360, SizeToContent=SizeToContent.Height, WindowStyle=WindowStyle.None, AllowsTransparency=true, ResizeMode=ResizeMode.NoResize, Topmost=true, Background=Brushes.Transparent, Foreground=ink };
+        dialog.FontFamily=CartoonFont;dialog.Width=446;
+        var frame=new StackPanel();
+        dialog.Content=new Border { Child=frame, Background=Brushes.FloralWhite, BorderBrush=ink, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(18) };
+        var bar=new DockPanel();
+        frame.Children.Add(new Border { Child=bar, Background=peach, CornerRadius=new CornerRadius(16,16,0,0), Padding=new Thickness(12,4,12,4), BorderBrush=ink, BorderThickness=new Thickness(0,0,0,2) });
+        var close=new Button { Width=30, Height=30, Content="×", FontSize=19, Foreground=ink, Background=Brushes.FloralWhite, ToolTip="关闭设置", Cursor=Cursors.Hand };
+        System.Windows.Automation.AutomationProperties.SetName(close,"关闭设置");
+        close.Template=(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><Border CornerRadius='15' BorderBrush='#714A42' BorderThickness='2' Background='{TemplateBinding Background}'><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border><ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter Property='Background' Value='#FFB4AA'/></Trigger><Trigger Property='IsPressed' Value='True'><Setter Property='Background' Value='#F6A29B'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+        DockPanel.SetDock(close,Dock.Right); bar.Children.Add(close);
+        close.Click+=delegate { dialog.Close(); };
+        var heading=new StackPanel { Orientation=Orientation.Horizontal, Background=Brushes.Transparent };
+        heading.MouseLeftButtonDown+=delegate { dialog.DragMove(); };
+        heading.Children.Add(new System.Windows.Shapes.Rectangle { Width=74, Height=52, Fill=new VisualBrush((Visual)owner.FindName("Cat")) { Stretch=Stretch.Uniform } });
+        heading.Children.Add(new TextBlock { Text="秒秒喵 · 设置", FontSize=21, FontWeight=FontWeights.Bold, Margin=new Thickness(10,0,0,0), VerticalAlignment=VerticalAlignment.Center });
+        bar.Children.Add(heading);
+        var panel=new StackPanel { Margin=new Thickness(16,0,16,16) }; frame.Children.Add(panel);
+        var tabs=new TabControl { Margin=new Thickness(0,12,0,0), Padding=new Thickness(12), Background=Brushes.Ivory, BorderBrush=ink, BorderThickness=new Thickness(2), Height=285 };
+        panel.Children.Add(tabs);
+        var money=new StackPanel(); var schedule=new StackPanel();
+        tabs.Items.Add(new TabItem { Header="金币收入", Content=money, Background=peach, Foreground=ink, Padding=new Thickness(14,6,14,6) });
+        tabs.Items.Add(new TabItem { Header="工作时间", Content=schedule, Background=mint, Foreground=ink, Padding=new Thickness(14,6,14,6) });
+        var dress=new StackPanel(); var behavior=new StackPanel();
+        tabs.Items.Add(new TabItem { Header="喵咪装扮",Content=dress,Background=peach,Foreground=ink,Padding=new Thickness(14,6,14,6) });
+        tabs.Items.Add(new TabItem { Header="桌面行为",Content=behavior,Background=mint,Foreground=ink,Padding=new Thickness(14,6,14,6) });
+        var outfit=Wardrobe.Editor(dress,extras.Outfit,dialog);
+        var timeBubble=new CheckBox {Content="显示计时气泡",IsChecked=showTime}; behavior.Children.Add(timeBubble);
+        var incomeBubble=new CheckBox {Content="显示收入气泡",IsChecked=showIncome,Margin=new Thickness(0,6,0,0)}; behavior.Children.Add(incomeBubble);
+        behavior.Children.Add(new TextBlock {Text="气泡间隔",Margin=new Thickness(0,12,0,3)});
+        var interval=new ComboBox(); foreach(int ms in BubbleMs)interval.Items.Add((ms/1000.0)+" 秒"); interval.SelectedIndex=Array.IndexOf(BubbleMs,(int)timer.Interval.TotalMilliseconds); behavior.Children.Add(interval);
+        var dock=new CheckBox {Content="拖到屏幕边缘时自动收纳",IsChecked=extras.Dock,Margin=new Thickness(0,14,0,0)}; behavior.Children.Add(dock);
+        money.Children.Add(new TextBlock { Text="每赚 1 元，小喵就记下 1 枚金币。", Foreground=ink });
+        var salary=Field(money,"月工资（元）",pay==0 ? "" : pay.ToString());
+        var workdays=Field(schedule,"每月上班天数",days.ToString());
+        var workhours=Field(schedule,"每天工作小时数",hours.ToString());
+        var finish=Field(schedule,"下班时间（24 小时制，如 18:00）",endTime.ToString(@"hh\:mm"));
+        var save=new Button { Content="保存设置", Foreground=ink, FontWeight=FontWeights.Bold, Background=mint, BorderBrush=ink, BorderThickness=new Thickness(2), Margin=new Thickness(0,12,0,0), Padding=new Thickness(7), IsDefault=true }; panel.Children.Add(save);
+        save.Click += delegate {
+            decimal p,d,h;
+            bool noSalary=string.IsNullOrWhiteSpace(salary.Text);
+            if (!decimal.TryParse(noSalary?"0":salary.Text,out p) || !decimal.TryParse(workdays.Text,out d) || !decimal.TryParse(workhours.Text,out h) || !Valid(noSalary?1:p,d,h)) {
+                tabs.SelectedIndex=!noSalary && (!decimal.TryParse(salary.Text,out p) || p<.01m || p>1000000000m) ? 0 : 1;
+                MessageBox.Show(dialog,"请输入有效数字：月工资 0.01～10 亿，天数 0.01～31，每日工时 0.01～24。","检查设置"); return;
+            }
+            TimeSpan end;
+            if (!TimeSpan.TryParseExact(finish.Text.Trim(),@"hh\:mm",System.Globalization.CultureInfo.InvariantCulture,out end)) { tabs.SelectedIndex=1; MessageBox.Show(dialog,"请输入 00:00 到 23:59 之间的下班时间。"); return; }
+            int ms=BubbleMs[interval.SelectedIndex];
+            try { Microsoft.Win32.Registry.SetValue(AccountKey,"Income",string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}|{1}|{2}|{3}",p,d,h,end.ToString(@"hh\:mm")));
+                Microsoft.Win32.Registry.SetValue(AccountKey,"Wardrobe1",string.Join(",",outfit));Microsoft.Win32.Registry.SetValue(AccountKey,"Dock",dock.IsChecked==true?1:0);
+                Microsoft.Win32.Registry.SetValue(AccountKey,"BubbleMs",ms);Microsoft.Win32.Registry.SetValue(AccountKey,"TimeBubble",timeBubble.IsChecked==true?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"IncomeBubble",incomeBubble.IsChecked==true?1:0); }
+            catch (UnauthorizedAccessException) { MessageBox.Show(dialog,"无法保存到当前用户设置。"); return; }
+            showTime=timeBubble.IsChecked==true; showIncome=incomeBubble.IsChecked==true;
+            extras.Apply(outfit,dock.IsChecked==true); timer.Interval=TimeSpan.FromMilliseconds(ms); timer.IsEnabled=showTime||showIncome;
+            pay=p; days=d; hours=h; endTime=end; dialog.DialogResult=true;
+        };
+        dialog.ShowDialog();
+    }
+}
