@@ -1,0 +1,74 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+sealed partial class CatChat {
+    readonly List<Msg> outbox=new List<Msg>();
+    readonly Dictionary<string,string> drafts=new Dictionary<string,string>();
+    readonly Dictionary<string,Msg> quotes=new Dictionary<string,Msg>();
+    readonly HashSet<string> muted=new HashSet<string>();
+    string draftPeer;
+    Button quoteBar;
+    Popup note;
+    DispatcherTimer noteTimer;
+    string MuteKey(){using(var hash=System.Security.Cryptography.SHA256.Create())return "ChatMute-"+BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(url+"\n"+me)));}
+    void ClearTools(){drafts.Clear();quotes.Clear();muted.Clear();outbox.Clear();draftPeer=null;CloseNote();}
+    void InitTools(){
+        ClearTools();RestoreRecent();muted.UnionWith(Registry.GetValue(ServerKey,MuteKey(),null) as string[]??new string[0]);
+        quoteBar=new Button{Visibility=Visibility.Collapsed,ToolTip="点击取消引用",HorizontalContentAlignment=HorizontalAlignment.Left};panel.Children.Add(quoteBar);
+        quoteBar.Click+=delegate{if(draftPeer!=null)quotes.Remove(draftPeer);UpdateQuote();draft.Focus();};
+        var actions=new ContextMenu();friends.ContextMenu=actions;AddRecentMenu(actions);var roomInfo=new MenuItem{Header="群资料与公告"};actions.Items.Add(roomInfo);actions.Opened+=delegate{var f=friends.SelectedItem as Friend;roomInfo.Visibility=f!=null&&f.members!=null?Visibility.Visible:Visibility.Collapsed;};roomInfo.Click+=async delegate{try{await RoomDialog(friends.SelectedItem as Friend);}catch(Exception ex){info.Text=ex.Message;}};
+        var mute=new MenuItem();actions.Items.Add(mute);
+        friends.PreviewMouseRightButtonDown+=(s,e)=>{var item=ItemsControl.ContainerFromElement(friends,e.OriginalSource as DependencyObject) as ListBoxItem;if(item!=null)item.IsSelected=true;};
+        actions.Opened+=delegate{mute.IsEnabled=Selected()!=null;mute.Header=muted.Contains(Selected())?"关闭免打扰":"开启免打扰";};
+        mute.Click+=delegate{var p=Selected();if(p==null)return;if(!muted.Remove(p))muted.Add(p);Registry.SetValue(ServerKey,MuteKey(),muted.ToArray(),RegistryValueKind.MultiString);RefreshUnread();};
+    }
+    void ChangePeer(){var next=Selected();if(draftPeer!=next){if(draftPeer!=null)drafts[draftPeer]=draft.Text;draftPeer=next;string saved;draft.Text=next!=null&&drafts.TryGetValue(next,out saved)?saved:"";draft.CaretIndex=draft.Text.Length;UpdateQuote();}GroupControls();ShowLog();RefreshUnread();}
+    static string Summary(Msg m){var s=m.kind=="image"?"[图片]":m.kind=="shake"?"[抖一抖]":m.body??"";return s.Replace('\r',' ').Replace('\n',' ');}
+    static string Snippet(Msg m){var s=Summary(m);return m.src+"："+(s.Length>44?s.Substring(0,44)+"…":s);}
+    void UpdateQuote(){Msg q;bool show=draftPeer!=null&&quotes.ContainsKey(draftPeer);quoteBar.Visibility=show?Visibility.Visible:Visibility.Collapsed;if(show&&quotes.TryGetValue(draftPeer,out q))quoteBar.Content="引用 · "+Snippet(q)+"  ×";}
+    async Task QueueSend(string kind,string peer,string body){
+        Msg q;quotes.TryGetValue(peer,out q);quotes.Remove(peer);UpdateQuote();
+        var m=new Msg{src=me,dst=peer,body=body,kind=kind,ts=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalSeconds,nonce=Guid.NewGuid().ToString("N"),reply_to=q==null?0:q.id};outbox.Add(m);await Deliver(m);
+    }
+    async Task Deliver(Msg m){if(m.busy||!outbox.Contains(m))return;var session=token;m.busy=true;m.failure=null;ShowLog();try{
+        var r=await Api(m.kind,new{peer=m.dst,body=m.body,nonce=m.nonce,reply_to=m.reply_to});if(token!=session)return;
+        m.id=r.id;if(r.id==0){outbox.Remove(m);info.Text="请重启新版聊天服务以启用引用和重试去重。";}
+        if(m.kind=="shake"&&w.IsActive)ShakeWindow();await Sync();
+    }catch(Exception ex){m.failure=ex.Message;}finally{m.busy=false;if(token==session)ShowLog();}}
+    void Received(Msg m){outbox.RemoveAll(x=>x.src==m.src && (x.id==m.id || (m.nonce!=null&&x.nonce==m.nonce)));history.Add(m);}
+    void Decorate(Msg m,StackPanel group,Border bubble){
+        bubble.Tag=m;if(m.reply_to!=0){var q=history.FirstOrDefault(x=>x.id==m.reply_to);group.Children.Insert(1,new TextBlock{Text="↳ "+(q==null?"引用消息 #"+m.reply_to:Snippet(q)),Foreground=Brushes.DimGray,TextWrapping=TextWrapping.Wrap});}
+        if(m.src==me){if(m.failure!=null){var retry=new Button{Content="发送失败 · 点击重试",ToolTip=m.failure};retry.Click+=async delegate{await Deliver(m);};group.Children.Add(retry);}else group.Children.Add(new TextBlock{Text=m.id>0?"已发送":"发送中…",FontSize=10,Foreground=Brushes.DimGray});}
+        if(m.id<=0)return;bubble.ContextMenu=new ContextMenu();var reply=new MenuItem{Header="引用回复"};bubble.ContextMenu.Items.Add(reply);reply.Click+=delegate{var p=Selected();if(p==null)return;quotes[p]=m;UpdateQuote();draft.Focus();};
+    }
+    Window ToolWindow(string title,object content,double width,double height){
+        Window dialog;using(var xml=typeof(CatChat).Assembly.GetManifestResourceStream("ToolWindow.xaml"))dialog=(Window)System.Windows.Markup.XamlReader.Load(xml);
+        dialog.Owner=w;dialog.Title=title;dialog.Width=width;dialog.Height=height;dialog.FontFamily=w.FontFamily;
+        foreach(var type in new[]{typeof(Button),typeof(TextBox)})dialog.Resources[type]=w.FindResource(type);
+        ((TextBlock)dialog.FindName("Heading")).Text=title;((ContentControl)dialog.FindName("Body")).Content=content;
+        ((FrameworkElement)dialog.FindName("Handle")).MouseLeftButtonDown+=delegate{dialog.DragMove();};
+        ((Button)dialog.FindName("Dismiss")).Click+=delegate{dialog.Close();};dialog.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;dialog.Close();}};return dialog;
+    }
+    void ViewImage(Msg m){try{
+        var bytes=Convert.FromBase64String(m.body);BitmapSource bitmap;using(var stream=new MemoryStream(bytes)){bitmap=new PngBitmapDecoder(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad).Frames[0];bitmap.Freeze();}
+        var image=new Image{Source=bitmap,Stretch=Stretch.Fill};var scroll=new ScrollViewer{Content=image,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var dialog=ToolWindow("聊天图片 · 滚轮缩放 · 右键复制或另存",scroll,680,480);double zoom=Math.Min(1,Math.Min(630.0/bitmap.PixelWidth,420.0/bitmap.PixelHeight));Action resize=delegate{image.Width=bitmap.PixelWidth*zoom;image.Height=bitmap.PixelHeight*zoom;};resize();
+        scroll.PreviewMouseWheel+=(s,e)=>{e.Handled=true;zoom=Math.Max(.1,Math.Min(8,zoom*(e.Delta>0?1.25:.8)));resize();};image.ContextMenu=new ContextMenu();var copy=new MenuItem{Header="复制图片"};var save=new MenuItem{Header="另存为 PNG…"};image.ContextMenu.Items.Add(copy);image.ContextMenu.Items.Add(save);
+        copy.Click+=delegate{try{Clipboard.SetImage(bitmap);}catch(Exception ex){MessageBox.Show(dialog,ex.Message);}};save.Click+=delegate{var picker=new SaveFileDialog{Filter="PNG 图片|*.png",FileName="聊天图片.png"};try{if(picker.ShowDialog(dialog)==true)File.WriteAllBytes(picker.FileName,bytes);}catch(Exception ex){MessageBox.Show(dialog,ex.Message);}};dialog.ShowDialog();
+    }catch(Exception ex){info.Text="无法打开图片："+ex.Message;}}
+    void SearchChat(){var peer=Selected();if(peer==null)return;var root=new DockPanel{Margin=new Thickness(14)};var label=new TextBlock{Text="输入关键词，点击结果跳到原消息",Margin=new Thickness(2,0,0,5)};DockPanel.SetDock(label,Dock.Top);root.Children.Add(label);var query=new TextBox{ToolTip="搜索当前会话已同步的消息",Padding=new Thickness(8,5,8,5),Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(query,Dock.Top);root.Children.Add(query);var list=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0)};ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);root.Children.Add(new Border{Child=list,Background=Brushes.FloralWhite,BorderBrush=Brushes.BurlyWood,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),Padding=new Thickness(5)});var dialog=ToolWindow("搜索与 "+peer+" 的聊天记录",root,430,350);
+        Action refresh=delegate{list.Items.Clear();foreach(var m in history.Where(x=>Peer(x)==peer&&Summary(x).IndexOf(query.Text,StringComparison.OrdinalIgnoreCase)>=0).Reverse())list.Items.Add(new ListBoxItem{Content=Snippet(m),Tag=m});};query.TextChanged+=delegate{refresh();};refresh();Msg hit=null;list.SelectionChanged+=delegate{var item=list.SelectedItem as ListBoxItem;if(item!=null){hit=(Msg)item.Tag;dialog.Close();}};dialog.Loaded+=delegate{query.Focus();};dialog.ShowDialog();if(hit!=null&&Selected()==peer){var bubble=lines.Children.OfType<Border>().FirstOrDefault(x=>x.Tag==hit);if(bubble!=null){bubble.BringIntoView();bubble.BorderBrush=Brushes.Teal;bubble.BorderThickness=new Thickness(2);}}}
+    void CloseNote(){if(noteTimer!=null)noteTimer.Stop();if(note!=null)note.IsOpen=false;note=null;}
+    void NotifyCat(Msg m){var peer=Peer(m);if((muted.Contains(peer)&&!MentionsMe(m))||!owner.IsVisible||(w.IsVisible&&w.WindowState!=WindowState.Minimized))return;CloseNote();var f=friends.Items.Cast<Friend>().FirstOrDefault(x=>x.name==peer);var open=new Button{Content=(f==null?peer:f.DisplayName)+(MentionsMe(m)?" · "+m.src+" @了你":m.kind=="image"?" 发来一张图片":" 发来一条消息"),FontFamily=owner.FontFamily,ToolTip="打开此会话"};open.Style=(Style)w.FindResource(typeof(Button));note=new Popup{PlacementTarget=cat,Placement=PlacementMode.Top,AllowsTransparency=true,Child=open};open.Click+=delegate{CloseNote();Open();jumpTo=peer;RefreshUnread();};note.IsOpen=true;noteTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};noteTimer.Tick+=delegate{CloseNote();};noteTimer.Start();}
+}

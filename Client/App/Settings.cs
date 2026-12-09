@@ -9,6 +9,21 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 partial class CatApp {
+    // Name, window background, title bar, secondary accent.
+    static readonly string[,] Themes={
+        {"奶油杏","#FFFAEF","#FFE0AA","#9BD7C2"},
+        {"薄荷绿","#F2FBF6","#BCE8D2","#AADACB"},
+        {"晴空蓝","#F3F9FF","#C2E1FC","#A8D4EB"},
+        {"樱花粉","#FFF6F8","#F8CCDB","#ECC0D5"},
+        {"薰衣草紫","#FAF7FF","#DFCEF6","#CCC1EB"}
+    };
+    static int currentTheme;
+    static SolidColorBrush ThemeBrush(int index,int column){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(Themes[index,column]));}
+    static void ApplyTheme(int index){
+        currentTheme=index>=0 && index<Themes.GetLength(0)?index:0;
+        var r=Application.Current.Resources;
+        r["ThemeSurface"]=ThemeBrush(currentTheme,1);r["ThemeHeader"]=ThemeBrush(currentTheme,2);r["ThemeAccent"]=ThemeBrush(currentTheme,3);
+    }
     static decimal pay, days = 22, hours = 8;
     static TimeSpan endTime = TimeSpan.FromHours(18);
     static TimeSpan startTime=TimeSpan.FromHours(9), lunchTime=TimeSpan.FromHours(12);
@@ -46,12 +61,12 @@ partial class CatApp {
     static bool showTime,showIncome;
     static void Settings(Window owner,CatExtras extras,DispatcherTimer timer,CatWeather weather,CatNews news) {
         var ink=new SolidColorBrush(Color.FromRgb(113,74,66));
-        var peach=new SolidColorBrush(Color.FromRgb(255,224,170));
-        var mint=new SolidColorBrush(Color.FromRgb(155,215,194));
+        var peach=ThemeBrush(currentTheme,2);
+        var mint=ThemeBrush(currentTheme,3);
         var dialog=new Window { Title="秒秒喵 · 设置", Owner=owner, WindowStartupLocation=WindowStartupLocation.CenterScreen, Width=360, SizeToContent=SizeToContent.Height, WindowStyle=WindowStyle.None, AllowsTransparency=true, ResizeMode=ResizeMode.NoResize, Topmost=true, Background=Brushes.Transparent, Foreground=ink };
         dialog.FontFamily=CartoonFont;dialog.Width=500;
         var frame=new StackPanel();
-        dialog.Content=new Border { Child=frame, Background=Brushes.FloralWhite, BorderBrush=ink, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(18) };
+        dialog.Content=new Border { Child=frame, Background=ThemeBrush(currentTheme,1), BorderBrush=ink, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(18) };
         var bar=new DockPanel();
         frame.Children.Add(new Border { Child=bar, Background=peach, CornerRadius=new CornerRadius(16,16,0,0), Padding=new Thickness(12,4,12,4), BorderBrush=ink, BorderThickness=new Thickness(0,0,0,2) });
         var close=new Button { Width=30, Height=30, Content="×", FontSize=19, Foreground=ink, Background=Brushes.FloralWhite, ToolTip="关闭设置", Cursor=Cursors.Hand };
@@ -85,6 +100,14 @@ partial class CatApp {
         behavior.Children.Add(new TextBlock {Text="气泡间隔",Margin=new Thickness(0,12,0,3)});
         var interval=new ComboBox(); foreach(int ms in BubbleMs)interval.Items.Add((ms/1000.0)+" 秒"); interval.SelectedIndex=Array.IndexOf(BubbleMs,(int)timer.Interval.TotalMilliseconds); behavior.Children.Add(interval);
         var dock=new CheckBox {Content="拖到屏幕边缘时自动收纳",IsChecked=extras.Dock,Margin=new Thickness(0,14,0,0)}; behavior.Children.Add(dock);
+        behavior.Children.Add(new TextBlock{Text="界面主题颜色",Margin=new Thickness(0,8,0,3)});
+        var themes=new ComboBox{ToolTip="选择颜色后点击保存设置"};behavior.Children.Add(themes);
+        for(int i=0;i<Themes.GetLength(0);i++){
+            var choice=new StackPanel{Orientation=Orientation.Horizontal};
+            choice.Children.Add(new Border{Width=20,Height=14,CornerRadius=new CornerRadius(4),Background=ThemeBrush(i,2),Margin=new Thickness(0,0,6,0)});
+            choice.Children.Add(new TextBlock{Text=Themes[i,0]});themes.Items.Add(choice);
+        }
+        themes.SelectedIndex=currentTheme;
         money.Children.Add(new TextBlock { Text="每赚 1 元，小喵就记下 1 枚金币。", Foreground=ink });
         var salary=Field(money,"月工资（元）",pay==0 ? "" : pay.ToString());
         var workdays=Field(schedule,"每月上班天数",days.ToString());
@@ -105,6 +128,7 @@ partial class CatApp {
             int ms=BubbleMs[interval.SelectedIndex];
             string prov=province.Text.Trim(),town=city.Text.Trim();bool showWeather=skyOn.IsChecked==true;if(showWeather&&(prov.Length==0||town.Length==0)){tabs.SelectedItem=weatherTab;MessageBox.Show(dialog,"请填写省份和城市。");return;}
             try { Microsoft.Win32.Registry.SetValue(AccountKey,"Income",string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}|{1}|{2}|{3}",p,d,h,end.ToString(@"hh\:mm")));
+                Microsoft.Win32.Registry.SetValue(AccountKey,"InterfaceTheme",themes.SelectedIndex);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"Wardrobe1",string.Join(",",outfit));Microsoft.Win32.Registry.SetValue(AccountKey,"Dock",dock.IsChecked==true?1:0);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherEnabled",showWeather?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherProvince",prov);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherCity",town);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherAutoCity",autoCity.IsChecked==true?1:0);
@@ -113,6 +137,7 @@ partial class CatApp {
                 Microsoft.Win32.Registry.SetValue(AccountKey,"BubbleMs",ms);Microsoft.Win32.Registry.SetValue(AccountKey,"TimeBubble",timeBubble.IsChecked==true?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"IncomeBubble",incomeBubble.IsChecked==true?1:0); }
             catch (UnauthorizedAccessException) { MessageBox.Show(dialog,"无法保存到当前用户设置。"); return; }
             showTime=timeBubble.IsChecked==true; showIncome=incomeBubble.IsChecked==true;
+            ApplyTheme(themes.SelectedIndex);
             weather.Apply(showWeather,prov,town,autoCity.IsChecked==true);
             news.Apply(newsOn.IsChecked==true);
             extras.Apply(outfit,dock.IsChecked==true); timer.Interval=TimeSpan.FromMilliseconds(ms); timer.IsEnabled=showTime||showIncome;

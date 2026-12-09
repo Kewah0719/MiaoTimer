@@ -24,6 +24,8 @@
   <ItemGroup>
     <Compile Include="Client\App\Cat.cs;Client\App\Settings.cs"/>
     <Compile Include="Client\Features\Chat\ChatTray.cs"/>
+    <Compile Include="Client\Features\Chat\ConversationTools.cs"/>
+    <Compile Include="Client\Features\Chat\ChatRooms.cs"/>
     <Compile Include="Client\Features\Weather\CatWeather.cs"/>
     <Compile Include="Client\Features\News\CatNews.cs"/>
     <Compile Include="Client\Desktop\CatExtras.cs;Client\Desktop\Wardrobe.cs;Client\Desktop\WorkTimer.cs"/>
@@ -31,6 +33,7 @@
     <Compile Include="Client\Features\Audio\CatMusic.cs;Client\Features\Audio\CatSongs.cs"/>
     <EmbeddedResource Include="Client\Desktop\Cat.xaml"><LogicalName>Cat.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Resources\MenuTheme.xaml"><LogicalName>MenuTheme.xaml</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Client\Resources\ToolWindow.xaml"><LogicalName>ToolWindow.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Features\Chat\ChatWindow.xaml"><LogicalName>ChatWindow.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Features\Audio\MusicWindow.xaml"><LogicalName>MusicWindow.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Features\Games\GameWindow.xaml"><LogicalName>GameWindow.xaml</LogicalName></EmbeddedResource>

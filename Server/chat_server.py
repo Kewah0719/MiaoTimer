@@ -1,5 +1,5 @@
 """秒秒喵聊天服务。默认仅监听本机；共享部署见 CHAT.md。"""
-import argparse, hashlib, hmac, json, os, re, secrets, sqlite3, ssl, time
+import argparse, base64, hashlib, hmac, json, os, re, secrets, sqlite3, ssl, struct, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from contextlib import closing
@@ -12,6 +12,9 @@ def init(path):
         CREATE TABLE IF NOT EXISTS sessions(key BLOB PRIMARY KEY,name TEXT,expires INT,seen INT);
         CREATE TABLE IF NOT EXISTS links(a TEXT,b TEXT,creator TEXT,accepted INT,PRIMARY KEY(a,b));
         CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY,src TEXT,dst TEXT,kind TEXT,body TEXT,ts INT);
+        CREATE TABLE IF NOT EXISTS msg_meta(id INTEGER PRIMARY KEY,src TEXT,nonce TEXT,reply_to INTEGER,UNIQUE(src,nonce));
+        CREATE TABLE IF NOT EXISTS rooms(peer TEXT PRIMARY KEY,title TEXT,owner TEXT,notice TEXT);
+        CREATE TABLE IF NOT EXISTS members(name TEXT,peer TEXT,PRIMARY KEY(name,peer));
         CREATE TABLE IF NOT EXISTS gomoku(id INTEGER PRIMARY KEY,black TEXT,white TEXT,state TEXT,moves TEXT,created INT,rev INT);
         CREATE INDEX IF NOT EXISTS gomoku_black ON gomoku(black,id);
         CREATE INDEX IF NOT EXISTS gomoku_white ON gomoku(white,id);
@@ -75,12 +78,25 @@ def action(c, op, d, token, ip):
         if op=='register':
             if not c.execute('INSERT OR IGNORE INTO users VALUES(?,?,?)',(name,salt,digest)).rowcount: raise Error('账号已存在。')
         elif not rec or not hmac.compare_digest(rec[1],digest): raise Error('账号或密码不正确。',403)
-        token=secrets.token_urlsafe(32); c.execute('DELETE FROM sessions WHERE expires<=?',(now,)); c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).digest(),name,now+7*86400,now)); return dict(token=token,name=name,profile=profile(c,name),baseline=c.execute('SELECT coalesce(max(id),0) FROM msgs WHERE dst=?',(name,)).fetchone()[0])
+        token=secrets.token_urlsafe(32); c.execute('DELETE FROM sessions WHERE expires<=?',(now,)); c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).digest(),name,now+7*86400,now)); return dict(token=token,name=name,profile=profile(c,name),baseline=c.execute('SELECT coalesce(max(id),0) FROM msgs WHERE dst=? OR dst IN (SELECT peer FROM members WHERE name=?)',(name,name)).fetchone()[0])
     c.execute('BEGIN IMMEDIATE'); rec=c.execute('SELECT name FROM sessions WHERE key=? AND expires>?',(key,now)).fetchone()
     if not rec: raise Error('登录已过期，请重新登录。',401)
     me=rec[0]; c.execute('UPDATE sessions SET seen=? WHERE key=?',(now,key))
     if op=='logout': c.execute('DELETE FROM sessions WHERE key=?',(key,)); return {}
     if op.startswith('game_'): return gomoku_action(c,op,d,me,now)
+    if op in ('room_create','room_edit'):
+        title=d.get('title','').strip(); notice=d.get('notice','').strip()
+        if not 1<=len(title)<=32 or len(notice)>240: raise Error('群名需 1–32 字，群公告最多 240 字。')
+        if op=='room_edit':
+            peer=d.get('peer','')
+            if not c.execute('UPDATE rooms SET title=?,notice=? WHERE peer=? AND owner=?',(title,notice,peer,me)).rowcount: raise Error('只有群主可以修改群资料。',403)
+        else:
+            invited=d.get('members')
+            if not isinstance(invited,list) or not 2<=len(invited)<=49 or not all(isinstance(x,str) for x in invited) or len(set(invited))!=len(invited): raise Error('请选择 2–49 位不同的好友。')
+            for other in invited:
+                if not c.execute('SELECT 1 FROM links WHERE a=? AND b=? AND accepted=1',sorted((me,other))).fetchone(): raise Error('只能邀请自己的好友。',403)
+            peer='#'+secrets.token_hex(12);c.execute('INSERT INTO rooms VALUES(?,?,?,?)',(peer,title,me,notice));c.executemany('INSERT INTO members VALUES(?,?)',[(x,peer) for x in [me]+invited])
+        return dict(name=peer)
     if op=='profile':
         nick=d.get('nick','').strip();bio=d.get('bio','').strip();avatar=d.get('avatar')
         if not 1<=len(nick)<=24 or len(bio)>80 or type(avatar)!=int or not 0<=avatar<6: raise Error('昵称需 1–24 字，签名最多 80 字，请选择有效头像。')
@@ -91,8 +107,16 @@ def action(c, op, d, token, ip):
             other=b if a==me else a
             if accepted: friends.append(dict(name=other,online=bool(c.execute('SELECT 1 FROM sessions WHERE name=? AND seen>? AND expires>? LIMIT 1',(other,now-25,now)).fetchone()),**profile(c,other)))
             else: (pending if creator==me else requests).append(other)
-        rows=c.execute('SELECT id,src,dst,kind,body,ts FROM msgs WHERE (src=? OR dst=?) AND id>? ORDER BY id LIMIT 250',(me,me,int(d.get('after',0))))
-        return dict(game=latest_game(c,me,now),profile=profile(c,me),friends=friends,requests=requests,pending=pending,messages=[dict(zip(('id','src','dst','kind','body','ts'),r)) for r in rows])
+        rooms=[]; enabled=d.get('rooms') is True
+        if enabled:
+            for peer,title,owner,notice in c.execute('SELECT peer,title,owner,notice FROM rooms JOIN members USING(peer) WHERE name=?',(me,)):
+                rooms.append(dict(name=peer,nick=title,owner=owner,bio=notice,members=[r[0] for r in c.execute('SELECT name FROM members WHERE peer=? ORDER BY name',(peer,))]))
+        rows=c.execute("SELECT m.id,m.src,m.dst,m.kind,m.body,m.ts,x.nonce,coalesce(x.reply_to,0) FROM msgs m LEFT JOIN msg_meta x ON x.id=m.id WHERE ((m.src=? AND m.dst NOT LIKE '#%') OR m.dst=? OR (? AND m.dst IN (SELECT peer FROM members WHERE name=?))) AND m.id>? ORDER BY m.id LIMIT 250",(me,me,enabled,me,int(d.get('after',0))))
+        messages=[]; total=0
+        for r in rows:
+            if messages and total+len(r[4])>2000000: break
+            messages.append(dict(zip(('id','src','dst','kind','body','ts','nonce','reply_to'),r))); total+=len(r[4])
+        return dict(game=latest_game(c,me,now),profile=profile(c,me),friends=friends,rooms=rooms,requests=requests,pending=pending,messages=messages)
     peer=d.get('peer','').strip(); a,b=sorted((me,peer)); link=c.execute('SELECT creator,accepted FROM links WHERE a=? AND b=?',(a,b)).fetchone()
     if op=='request':
         if peer==me or not c.execute('SELECT 1 FROM users WHERE name=?',(peer,)).fetchone(): raise Error('请选择存在的其他账号。')
@@ -101,17 +125,36 @@ def action(c, op, d, token, ip):
     if op in ('accept','decline'):
         if not link or link!=(peer,0): raise Error('没有这条好友申请。')
         c.execute('UPDATE links SET accepted=1 WHERE a=? AND b=?' if op=='accept' else 'DELETE FROM links WHERE a=? AND b=?',(a,b)); return {}
-    if op not in ('send','shake') or not link or not link[1]: raise Error('请先添加好友。',403)
+    room=peer.startswith('#')
+    if room:
+        if not c.execute('SELECT 1 FROM members WHERE name=? AND peer=?',(me,peer)).fetchone(): raise Error('你不是该群成员。',403)
+        if op not in ('send','image'): raise Error('群聊支持文字、图片和表情。')
+    elif op not in ('send','shake','image') or not link or not link[1]: raise Error('请先添加好友。',403)
+    nonce=d.get('nonce'); reply=d.get('reply_to',0)
+    if nonce is not None:
+        if not isinstance(nonce,str) or not re.fullmatch('[0-9a-f]{32}',nonce): raise Error('消息编号无效。')
+        existing=c.execute('SELECT id FROM msg_meta WHERE src=? AND nonce=?',(me,nonce)).fetchone()
+        if existing: return dict(id=existing[0])
+    if type(reply)!=int or (reply and not c.execute('SELECT 1 FROM msgs WHERE id=? AND ((src=? AND dst=?) OR (src=? AND dst=?) OR (? AND dst=?))',(reply,me,peer,peer,me,room,peer)).fetchone()): raise Error('引用的消息不在此会话中。')
     body=d.get('body','').strip() if op=='send' else ''
     if op=='send' and not 1<=len(body)<=2000: raise Error('消息长度需为 1–2000 字。')
+    if op=='image':
+        body=d.get('body','')
+        if not isinstance(body,str) or len(body)>1400000: raise Error('图片过大。')
+        raw=base64.b64decode(body,validate=True)
+        if (len(raw)<45 or not raw.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') or
+                not all(1<=n<=1600 for n in struct.unpack('>II',raw[16:24])) or
+                not raw.endswith(b'\x00\x00\x00\x00IEND\xaeB`\x82')): raise Error('图片格式无效。')
     if op=='shake' and c.execute("SELECT 1 FROM msgs WHERE src=? AND dst=? AND kind='shake' AND ts>? LIMIT 1",(me,peer,now-10)).fetchone(): raise Error('等 10 秒再抖一下吧。',429)
-    c.execute('INSERT INTO msgs(src,dst,kind,body,ts) VALUES(?,?,?,?,?)',(me,peer,op,body,now)); return {}
+    mid=c.execute('INSERT INTO msgs(src,dst,kind,body,ts) VALUES(?,?,?,?,?)',(me,peer,op,body,now)).lastrowid
+    if nonce or reply: c.execute('INSERT INTO msg_meta VALUES(?,?,?,?)',(mid,me,nonce,reply))
+    return dict(id=mid)
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             size=int(self.headers.get('Content-Length',0)); self.connection.settimeout(8)
-            if not 0<size<=20000: raise Error('请求过大。',413)
+            if not 0<size<=(1410000 if self.path=='/image' else 20000): raise Error('请求过大。',413)
             data=json.loads(self.rfile.read(size)); token=self.headers.get('Authorization','').removeprefix('Bearer ')
             with closing(sqlite3.connect(self.server.db,timeout=8)) as c, c: result=action(c,self.path.strip('/'),data,token,self.client_address[0]); status=200
         except Error as e: result={'error':str(e)}; status=e.status

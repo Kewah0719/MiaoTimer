@@ -5,9 +5,9 @@
     <Setter Property="FontWeight" Value="Bold"/>
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="ContextMenu">
-        <Border Background="#FFF9E8" BorderBrush="#714A42" BorderThickness="2" CornerRadius="14" Padding="5" MinWidth="152">
+        <Border Background="{DynamicResource ThemeSurface}" BorderBrush="#714A42" BorderThickness="2" CornerRadius="14" Padding="5" MinWidth="152">
           <StackPanel>
-            <Border Name="MenuHeading" Background="#FFE0AA" CornerRadius="9" Padding="10,5" Margin="0,0,0,3">
+            <Border Name="MenuHeading" Background="{DynamicResource ThemeHeader}" CornerRadius="9" Padding="10,5" Margin="0,0,0,3">
               <TextBlock Text="{TemplateBinding Tag}" FontSize="14"/>
             </Border>
             <ItemsPresenter/>
@@ -30,15 +30,15 @@
             </DockPanel>
           </Border>
           <Popup x:Name="PART_Popup" Placement="Right" IsOpen="{TemplateBinding IsSubmenuOpen}" AllowsTransparency="True" Focusable="False">
-            <Border Background="#FFF9E8" BorderBrush="#714A42" BorderThickness="2" CornerRadius="12" Padding="5" MinWidth="99">
+            <Border Background="{DynamicResource ThemeSurface}" BorderBrush="#714A42" BorderThickness="2" CornerRadius="12" Padding="5" MinWidth="99">
               <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
             </Border>
           </Popup>
         </Grid>
         <ControlTemplate.Triggers>
           <Trigger Property="HasItems" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Mark" Property="Text" Value="✓"/><Setter TargetName="Row" Property="Background" Value="#CBEADD"/></Trigger>
-          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="#FFE0AA"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Mark" Property="Text" Value="✓"/><Setter TargetName="Row" Property="Background" Value="{DynamicResource ThemeAccent}"/></Trigger>
+          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource ThemeHeader}"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>
     </Setter.Value></Setter>

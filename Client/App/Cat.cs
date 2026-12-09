@@ -13,6 +13,8 @@ partial class CatApp {
     const string AccountKey = @"HKEY_CURRENT_USER\Software\MiaoTimer";
     [STAThread] static void Main() {
         var app = new Application();
+        var savedTheme=Microsoft.Win32.Registry.GetValue(AccountKey,"InterfaceTheme",0);
+        ApplyTheme(savedTheme is int?(int)savedTheme:0);
         using (var xml = Assembly.GetExecutingAssembly().GetManifestResourceStream("MenuTheme.xaml"))
             app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(xml));
         Window window;
