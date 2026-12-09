@@ -59,11 +59,13 @@ partial class CatApp {
     }
     static readonly int[] BubbleMs={500,1000,2000,3000,5000,10000,30000,60000};
     static bool showTime,showIncome;
+    static Window settingsWindow;
     static void Settings(Window owner,CatExtras extras,DispatcherTimer timer,CatWeather weather,CatNews news) {
+        if(settingsWindow!=null){settingsWindow.Activate();return;}
         var ink=new SolidColorBrush(Color.FromRgb(113,74,66));
         var peach=ThemeBrush(currentTheme,2);
         var mint=ThemeBrush(currentTheme,3);
-        var dialog=new Window { Title="秒秒喵 · 设置", Owner=owner, WindowStartupLocation=WindowStartupLocation.CenterScreen, Width=360, SizeToContent=SizeToContent.Height, WindowStyle=WindowStyle.None, AllowsTransparency=true, ResizeMode=ResizeMode.NoResize, Topmost=true, Background=Brushes.Transparent, Foreground=ink };
+        var dialog=new Window { Title="秒秒喵 · 设置", WindowStartupLocation=WindowStartupLocation.CenterScreen, Width=360, SizeToContent=SizeToContent.Height, WindowStyle=WindowStyle.None, AllowsTransparency=true, ResizeMode=ResizeMode.NoResize, Background=Brushes.Transparent, Foreground=ink };
         dialog.FontFamily=CartoonFont;dialog.Width=500;
         var frame=new StackPanel();
         dialog.Content=new Border { Child=frame, Background=ThemeBrush(currentTheme,1), BorderBrush=ink, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(18) };
@@ -116,7 +118,14 @@ partial class CatApp {
         var begin=Field(left,"上班时间（HH:mm）",startTime.ToString(@"hh\:mm"));var finish=Field(right,"下班时间（HH:mm）",endTime.ToString(@"hh\:mm"));
         var lunch=Field(left,"午休开始（HH:mm）",lunchTime.ToString(@"hh\:mm"));var duration=Field(right,"午休时长（分钟，0 为不休）",lunchMinutes.ToString());
         var save=new Button { Content="保存设置", Foreground=ink, FontWeight=FontWeights.Bold, Background=mint, BorderBrush=ink, BorderThickness=new Thickness(2), Margin=new Thickness(0,12,0,0), Padding=new Thickness(7), IsDefault=true }; panel.Children.Add(save);
+        ((Border)dialog.Content).SetResourceReference(Border.BackgroundProperty,"ThemeSurface");
+        ((Border)bar.Parent).SetResourceReference(Border.BackgroundProperty,"ThemeHeader");
+        foreach(TabItem tab in tabs.Items)tab.SetResourceReference(Control.BackgroundProperty,tab.Background==mint?"ThemeAccent":"ThemeHeader");
+        save.SetResourceReference(Control.BackgroundProperty,"ThemeAccent");
+        var feedback=new DispatcherTimer{Interval=TimeSpan.FromSeconds(2)};
+        feedback.Tick+=delegate{feedback.Stop();save.Content="保存设置";};
         save.Click += delegate {
+            feedback.Stop();save.Content="保存设置";
             decimal p,d,h;
             bool noSalary=string.IsNullOrWhiteSpace(salary.Text);
             if (!decimal.TryParse(noSalary?"0":salary.Text,out p) || !decimal.TryParse(workdays.Text,out d) || !Valid(noSalary?1:p,d,1)) {
@@ -141,8 +150,10 @@ partial class CatApp {
             weather.Apply(showWeather,prov,town,autoCity.IsChecked==true);
             news.Apply(newsOn.IsChecked==true);
             extras.Apply(outfit,dock.IsChecked==true); timer.Interval=TimeSpan.FromMilliseconds(ms); timer.IsEnabled=showTime||showIncome;
-            pay=p; days=d; hours=h; startTime=start;endTime=end;lunchTime=rest;lunchMinutes=minutes;dialog.DialogResult=true;
+            pay=p; days=d; hours=h; startTime=start;endTime=end;lunchTime=rest;lunchMinutes=minutes;
+            save.Content="设置已保存 ✓";feedback.Start();
         };
-        dialog.ShowDialog();
+        settingsWindow=dialog;EventHandler closeSettings=delegate{dialog.Close();};owner.Closed+=closeSettings;
+        dialog.Closed+=delegate{owner.Closed-=closeSettings;feedback.Stop();settingsWindow=null;};dialog.Show();
     }
 }

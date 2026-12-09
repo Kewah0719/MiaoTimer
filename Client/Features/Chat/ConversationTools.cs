@@ -14,6 +14,10 @@ using Microsoft.Win32;
 
 sealed partial class CatChat {
     readonly List<Msg> outbox=new List<Msg>();
+    sealed class ShakeCooldownException:Exception {}
+    const string ShakeTooFast="抖一抖频率太快";
+    readonly System.Diagnostics.Stopwatch shakeClock=System.Diagnostics.Stopwatch.StartNew();
+    readonly Dictionary<string,long> lastShake=new Dictionary<string,long>();
     readonly Dictionary<string,string> drafts=new Dictionary<string,string>();
     readonly Dictionary<string,Msg> quotes=new Dictionary<string,Msg>();
     readonly HashSet<string> muted=new HashSet<string>();
@@ -22,7 +26,7 @@ sealed partial class CatChat {
     Popup note;
     DispatcherTimer noteTimer;
     string MuteKey(){using(var hash=System.Security.Cryptography.SHA256.Create())return "ChatMute-"+BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(url+"\n"+me)));}
-    void ClearTools(){drafts.Clear();quotes.Clear();muted.Clear();outbox.Clear();draftPeer=null;CloseNote();}
+    void ClearTools(){lastShake.Clear();drafts.Clear();quotes.Clear();muted.Clear();outbox.Clear();draftPeer=null;CloseNote();}
     void InitTools(){
         ClearTools();RestoreRecent();muted.UnionWith(Registry.GetValue(ServerKey,MuteKey(),null) as string[]??new string[0]);
         quoteBar=new Button{Visibility=Visibility.Collapsed,ToolTip="点击取消引用",HorizontalContentAlignment=HorizontalAlignment.Left};panel.Children.Add(quoteBar);
@@ -38,6 +42,7 @@ sealed partial class CatChat {
     static string Snippet(Msg m){var s=Summary(m);return m.src+"："+(s.Length>44?s.Substring(0,44)+"…":s);}
     void UpdateQuote(){Msg q;bool show=draftPeer!=null&&quotes.ContainsKey(draftPeer);quoteBar.Visibility=show?Visibility.Visible:Visibility.Collapsed;if(show&&quotes.TryGetValue(draftPeer,out q))quoteBar.Content="引用 · "+Snippet(q)+"  ×";}
     async Task QueueSend(string kind,string peer,string body){
+        if(kind=="shake"){long now=shakeClock.ElapsedMilliseconds,previous;if(lastShake.TryGetValue(peer,out previous)&&now-previous<2000){info.Text=ShakeTooFast;return;}lastShake[peer]=now;if(info.Text==ShakeTooFast)info.Text="";}
         Msg q;quotes.TryGetValue(peer,out q);quotes.Remove(peer);UpdateQuote();
         var m=new Msg{src=me,dst=peer,body=body,kind=kind,ts=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalSeconds,nonce=Guid.NewGuid().ToString("N"),reply_to=q==null?0:q.id};outbox.Add(m);await Deliver(m);
     }
@@ -45,7 +50,7 @@ sealed partial class CatChat {
         var r=await Api(m.kind,new{peer=m.dst,body=m.body,nonce=m.nonce,reply_to=m.reply_to});if(token!=session)return;
         m.id=r.id;if(r.id==0){outbox.Remove(m);info.Text="请重启新版聊天服务以启用引用和重试去重。";}
         if(m.kind=="shake"&&w.IsActive)ShakeWindow();await Sync();
-    }catch(Exception ex){m.failure=ex.Message;}finally{m.busy=false;if(token==session)ShowLog();}}
+    }catch(ShakeCooldownException){outbox.Remove(m);if(token==session)info.Text=ShakeTooFast;}catch(Exception ex){m.failure=ex.Message;}finally{m.busy=false;if(token==session)ShowLog();}}
     void Received(Msg m){outbox.RemoveAll(x=>x.src==m.src && (x.id==m.id || (m.nonce!=null&&x.nonce==m.nonce)));history.Add(m);}
     void Decorate(Msg m,StackPanel group,Border bubble){
         bubble.Tag=m;if(m.reply_to!=0){var q=history.FirstOrDefault(x=>x.id==m.reply_to);group.Children.Insert(1,new TextBlock{Text="↳ "+(q==null?"引用消息 #"+m.reply_to:Snippet(q)),Foreground=Brushes.DimGray,TextWrapping=TextWrapping.Wrap});}

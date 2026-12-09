@@ -27,8 +27,8 @@ sealed class ChatTray : IDisposable {
         foreach(var old in group.Keys.Except(windows).ToArray())ClearMark(old);
         foreach(var window in windows){GroupMark mark;if(!group.TryGetValue(window,out mark)){var info=window.TaskbarItemInfo;mark=new GroupMark{created=info==null,info=info??new TaskbarItemInfo(),previous=info==null?null:info.Overlay};if(mark.created)window.TaskbarItemInfo=mark.info;group.Add(window,mark);}mark.info.Overlay=bright?highlight:mark.previous;}}
     void ClearMark(Window window){var mark=group[window];mark.info.Overlay=mark.previous;if(mark.created&&window.TaskbarItemInfo==mark.info)window.TaskbarItemInfo=null;group.Remove(window);}
-    public ChatTray(Action open){normal=Icon.ExtractAssociatedIcon(typeof(ChatTray).Assembly.Location);using(var image=new Bitmap(32,32)){
-        using(var g=Graphics.FromImage(image)){g.Clear(System.Drawing.Color.FromArgb(91,199,140));g.DrawIcon(normal,new Rectangle(2,2,28,28));}
+    public ChatTray(Action open){using(var stream=typeof(ChatTray).Assembly.GetManifestResourceStream("MiaoTray.ico"))using(var icon=new Icon(stream,Forms.SystemInformation.SmallIconSize))normal=(Icon)icon.Clone();using(var image=new Bitmap(32,32)){
+        using(var g=Graphics.FromImage(image)){g.Clear(System.Drawing.Color.FromArgb(91,199,140));g.DrawIcon(normal,new Rectangle(0,0,32,32));}
         var h=image.GetHicon();try{using(var borrowed=Icon.FromHandle(h))lit=(Icon)borrowed.Clone();}finally{DestroyIcon(h);}}
         highlight=Imaging.CreateBitmapSourceFromHIcon(lit.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());highlight.Freeze();
         tray=new Forms.NotifyIcon{Icon=normal,Text="秒秒喵 · 喵喵聊天",Visible=true};tray.MouseClick+=(s,e)=>{if(e.Button==Forms.MouseButtons.Left)open();};pulse.Tick+=delegate{bright=!bright;tray.Icon=bright?lit:normal;PaintGroup();};}

@@ -111,7 +111,7 @@ def action(c, op, d, token, ip):
         if enabled:
             for peer,title,owner,notice in c.execute('SELECT peer,title,owner,notice FROM rooms JOIN members USING(peer) WHERE name=?',(me,)):
                 rooms.append(dict(name=peer,nick=title,owner=owner,bio=notice,members=[r[0] for r in c.execute('SELECT name FROM members WHERE peer=? ORDER BY name',(peer,))]))
-        rows=c.execute("SELECT m.id,m.src,m.dst,m.kind,m.body,m.ts,x.nonce,coalesce(x.reply_to,0) FROM msgs m LEFT JOIN msg_meta x ON x.id=m.id WHERE ((m.src=? AND m.dst NOT LIKE '#%') OR m.dst=? OR (? AND m.dst IN (SELECT peer FROM members WHERE name=?))) AND m.id>? ORDER BY m.id LIMIT 250",(me,me,enabled,me,int(d.get('after',0))))
+        rows=c.execute("SELECT m.id,m.src,m.dst,m.kind,m.body,CAST(m.ts AS INTEGER),x.nonce,coalesce(x.reply_to,0) FROM msgs m LEFT JOIN msg_meta x ON x.id=m.id WHERE ((m.src=? AND m.dst NOT LIKE '#%') OR m.dst=? OR (? AND m.dst IN (SELECT peer FROM members WHERE name=?))) AND m.id>? ORDER BY m.id LIMIT 250",(me,me,enabled,me,int(d.get('after',0))))
         messages=[]; total=0
         for r in rows:
             if messages and total+len(r[4])>2000000: break
@@ -145,7 +145,9 @@ def action(c, op, d, token, ip):
         if (len(raw)<45 or not raw.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') or
                 not all(1<=n<=1600 for n in struct.unpack('>II',raw[16:24])) or
                 not raw.endswith(b'\x00\x00\x00\x00IEND\xaeB`\x82')): raise Error('图片格式无效。')
-    if op=='shake' and c.execute("SELECT 1 FROM msgs WHERE src=? AND dst=? AND kind='shake' AND ts>? LIMIT 1",(me,peer,now-10)).fetchone(): raise Error('等 10 秒再抖一下吧。',429)
+    if op=='shake':
+        now=time.time()  # Keep fractional seconds for the cooldown, whole seconds on the wire.
+        if c.execute("SELECT 1 FROM msgs WHERE src=? AND dst=? AND kind='shake' AND ts>? LIMIT 1",(me,peer,now-2)).fetchone(): raise Error('抖一抖频率太快',429)
     mid=c.execute('INSERT INTO msgs(src,dst,kind,body,ts) VALUES(?,?,?,?,?)',(me,peer,op,body,now)).lastrowid
     if nonce or reply: c.execute('INSERT INTO msg_meta VALUES(?,?,?,?)',(mid,me,nonce,reply))
     return dict(id=mid)

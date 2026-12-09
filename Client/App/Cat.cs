@@ -40,6 +40,8 @@ partial class CatApp {
         new CatMusic(window,menu);
         new CatNovels(window,menu);
         new CatGames(window,chat,menu);
+        // 暂停水族馆，待玩法调整后恢复入口。
+        // new CatAquarium(window,cat,menu,AccountKey);
         chat.ShakeStarting+=delegate {for(int i=scene.Children.Count-1;i>=0;i--){var element=scene.Children[i] as FrameworkElement;if(element!=null && object.Equals(element.Tag,"FloatingBubble"))scene.Children.RemoveAt(i);}};
         var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
         var weather=new CatWeather(window,scene,AccountKey);

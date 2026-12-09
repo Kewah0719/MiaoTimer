@@ -49,7 +49,8 @@ sealed class MemoBook {
         return new Button { Content=text,Background=color,Foreground=Ink,BorderBrush=Ink,Padding=new Thickness(10,4,10,4),Margin=new Thickness(0,3,5,3),Cursor=Cursors.Hand };
     }
     Window Card(string title,double width,out StackPanel body) {
-        var w=new Window { Title=title, Owner=owner, FontFamily=owner.FontFamily, FontSize=14, Foreground=Ink, WindowStartupLocation=WindowStartupLocation.CenterScreen, Topmost=true, Width=width, SizeToContent=SizeToContent.Height, WindowStyle=WindowStyle.None, ResizeMode=ResizeMode.NoResize, AllowsTransparency=true, Background=Brushes.Transparent };
+        var w=new Window { Title=title, FontFamily=owner.FontFamily, FontSize=14, Foreground=Ink, WindowStartupLocation=WindowStartupLocation.CenterScreen, Width=width, SizeToContent=SizeToContent.Height, WindowStyle=WindowStyle.None, ResizeMode=ResizeMode.NoResize, AllowsTransparency=true, Background=Brushes.Transparent };
+        EventHandler closeCard=delegate{w.Close();};owner.Closed+=closeCard;w.Closed+=delegate{owner.Closed-=closeCard;};
         var frame=new StackPanel(); w.Content=new Border { Child=frame,Background=Brushes.FloralWhite,BorderBrush=Ink,BorderThickness=new Thickness(2),CornerRadius=new CornerRadius(15) };
         var header=new DockPanel(); var close=Button("×",Brushes.FloralWhite); close.ToolTip="关闭"; close.Click+=delegate {w.Close();}; DockPanel.SetDock(close,Dock.Right); header.Children.Add(close);
         var label=new TextBlock {Text=title,FontSize=18,FontWeight=FontWeights.Bold,VerticalAlignment=VerticalAlignment.Center,Background=Brushes.Transparent}; label.MouseLeftButtonDown+=delegate {w.DragMove();}; header.Children.Add(label);
@@ -125,9 +126,9 @@ sealed class MemoBook {
             };
         }
         var ok=Button("知道啦",Mint); ok.Click+=delegate {alert.Close();}; body.Children.Add(ok);
-        System.Media.SystemSounds.Asterisk.Play(); alert.ShowDialog();
-        foreach(var n in remaining)n.Seen=true;
-        if(remaining.Count>0 && !Save(owner)) foreach(var n in remaining)n.Seen=false;
-        if(refresh!=null)refresh(); notifying=false;
+        alert.Closed+=delegate{foreach(var n in remaining)n.Seen=true;
+            if(remaining.Count>0 && !Save(owner)) foreach(var n in remaining)n.Seen=false;
+            if(refresh!=null)refresh(); notifying=false;};
+        System.Media.SystemSounds.Asterisk.Play(); alert.Show();
     }
 }
