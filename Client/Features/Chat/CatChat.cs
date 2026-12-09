@@ -15,13 +15,21 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Input;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
 sealed partial class CatChat {
     static readonly string[] Faces=CatAvatars.Names;
     class Profile {public string nick {get;set;} public string bio {get;set;} public int avatar {get;set;} public string Face {get{return Faces[Math.Max(0,Math.Min(5,avatar))];}} [System.Web.Script.Serialization.ScriptIgnore] public ImageSource PortraitImage {get{return CatAvatars.Get(avatar);}}}
-    class Friend:Profile { public string owner {get;set;} public string[] members {get;set;} public int last; public string Preview {get;set;} public string Badge {get;set;} public new string Face {get{return members==null?base.Face:"群";}} public string name {get;set;} public bool online {get;set;} public string DisplayName {get{return string.IsNullOrWhiteSpace(nick)?name:nick;}} public string Presence {get{return online?"在线":"离线";}} public override string ToString(){return Face+" "+DisplayName+"\n"+Presence+" · "+name+"\n"+bio;} }
+    class Friend:Profile { public string owner {get;set;} public string[] members {get;set;} public int last; public string Preview {get;set;} public string Badge {get;set;} public new string Face {get{return members==null?base.Face:"群";}} public string name {get;set;} public bool online {get;set;} public string status {get;set;} public string DisplayName {get{return string.IsNullOrWhiteSpace(nick)?name:nick;}} public string Presence {get{return PresenceLabel(status??(online?"online":"offline"));}} public override string ToString(){return Face+" "+DisplayName+"\n"+Presence+" · "+name+"\n"+bio;} }
+    [StructLayout(LayoutKind.Sequential)] struct InputTime {public uint size,tick;}
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref InputTime input);
+    static bool IdleFiveMinutes(){var input=new InputTime{size=(uint)Marshal.SizeOf(typeof(InputTime))};return GetLastInputInfo(ref input)&&unchecked((uint)Environment.TickCount-input.tick)>=300000u;}
+    static string PresenceLabel(string state){return state=="busy"?"忙碌":state=="away"?"离开":state=="offline"?"离线":"在线";}
+    string manualPresence="online";
+    string UpdatePresence(){var state=IdleFiveMinutes()?"away":manualPresence;var button=(Button)w.FindName("PresenceButton");button.Content=PresenceLabel(state)+" ▾";button.ToolTip=state!=manualPresence?"键鼠已闲置 5 分钟，活动后恢复"+PresenceLabel(manualPresence):"更改在线状态";return state;}
+    void PresenceMenu(object sender,RoutedEventArgs e){var button=(Button)sender;var menu=new ContextMenu{PlacementTarget=button,Placement=PlacementMode.Bottom};foreach(var s in new[]{"online","busy","away"}){var state=s;var item=new MenuItem{Header=PresenceLabel(state),IsChecked=manualPresence==state};menu.Items.Add(item);item.Click+=async delegate{manualPresence=state;UpdatePresence();await Sync();};}menu.IsOpen=true;}
     Profile myProfile;
     class Msg { public bool busy; public string failure; public string nonce {get;set;} public int reply_to {get;set;} public int id {get;set;} public string src {get;set;} public string dst {get;set;} public string kind {get;set;} public string body {get;set;} public long ts {get;set;} }
     class Reply {public int id {get;set;} public GomokuState game {get;set;} public Profile profile {get;set;} public string token {get;set;} public string name {get;set;} public int baseline {get;set;} public string error {get;set;} public Friend[] rooms {get;set;} public Friend[] friends {get;set;} public string[] requests {get;set;} public string[] pending {get;set;} public Msg[] messages {get;set;} }
@@ -79,7 +87,6 @@ sealed partial class CatChat {
     void Open(bool show=true){if(w==null){using(var xml=typeof(CatChat).Assembly.GetManifestResourceStream("ChatWindow.xaml"))w=(Window)System.Windows.Markup.XamlReader.Load(xml);w.FontFamily=owner.FontFamily;w.MaxHeight=SystemParameters.WorkArea.Height-16;
         ((System.Windows.Shapes.Rectangle)w.FindName("Portrait")).Fill=new VisualBrush(cat){Stretch=Stretch.Uniform};((FrameworkElement)w.FindName("DragBar")).MouseLeftButtonDown+=delegate{w.DragMove();};((Button)w.FindName("CloseChat")).Click+=delegate{w.Hide();};
         ((Button)w.FindName("MinimizeChat")).Click+=delegate{w.WindowState=WindowState.Minimized;};
-        w.PreviewKeyDown+=(s,e)=>{if(token!=null && conversations!=null && conversations.IsVisible && e.Key==Key.F && Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;SearchChat();}};
         w.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Escape && conversations!=null && conversations.IsVisible){e.Handled=true;w.WindowState=WindowState.Minimized;}};
         var portrait=(FrameworkElement)w.FindName("Portrait");portrait.MouseLeftButtonDown+=(s,e)=>{if(token!=null && chatPages!=null && chatPages.IsVisible){e.Handled=true;SwitchPage(false);draft.Focus();}};
         w.Activated+=delegate{if(jumpTo==null&&unread.Count>0){var latest=history.LastOrDefault(m=>m.src!=me&&unread.Contains(Peer(m)));jumpTo=latest!=null?Peer(latest):unread.First();}QueueReadCheck();};
@@ -122,6 +129,7 @@ sealed partial class CatChat {
     void AuthCard(string title){Page(title);var main=panel;main.Children.Remove(info);var area=new Grid {MinHeight=Math.Max(280,Math.Min(w.Height,w.MaxHeight)-100)};main.Children.Add(area);panel=new StackPanel();area.Children.Add(new Border{Child=panel,MaxWidth=350,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Center,Background=Brushes.Ivory,BorderBrush=Brushes.BurlyWood,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(16),Padding=new Thickness(22)});panel.Children.Add(new TextBlock{Text=title,FontSize=20,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center});panel.Children.Add(info);}
     void ConnectionPage(string account){AuthCard("连接设置");var server=Field("服务地址或完整邀请地址",SavedServer());var row=Row();Btn(row,"保存并返回",delegate{Registry.SetValue(ServerKey,"ChatServer",ServerUrl(server.Text));AuthPage(false,account);return Task.FromResult(0);});Btn(row,"返回登录",delegate{AuthPage(false,account);return Task.FromResult(0);});}
     void AuthPage(bool register,string account){
+        ((Button)w.FindName("PresenceButton")).Visibility=Visibility.Collapsed;
         ((Button)w.FindName("Gear")).Visibility=Visibility.Collapsed;
         ((System.Windows.Shapes.Rectangle)w.FindName("Portrait")).Fill=new VisualBrush(cat){Stretch=Stretch.Uniform};
         AuthCard(register?"注册喵友账号":"登录喵友聊天");
@@ -162,6 +170,7 @@ sealed partial class CatChat {
         }
         var nick=Field("昵称",myProfile.nick);nick.MaxLength=24;var bio=Field("个性签名",myProfile.bio??"");bio.MaxLength=80;Btn(Row(),"保存个人资料",async delegate{if(string.IsNullOrWhiteSpace(nick.Text))throw new Exception("请填写昵称。");var r=await Api("profile",new{nick=nick.Text.Trim(),bio=bio.Text.Trim(),avatar=choices.FindIndex(x=>x.IsChecked==true)});myProfile=r.profile;if(rememberSession)SaveSession();ShowProfile();info.Text="个人资料已保存";});panel=parent;}
     void Chat(){Page("当前账号 · "+me);ShowProfile();((Button)w.FindName("Gear")).Visibility=Visibility.Visible;
+        var status=(Button)w.FindName("PresenceButton");status.Click-=PresenceMenu;status.Click+=PresenceMenu;status.Visibility=Visibility.Visible;manualPresence="online";UpdatePresence();
         chatPages=new TabControl {Background=Brushes.FloralWhite,BorderBrush=Brushes.BurlyWood,Padding=new Thickness(8)};panel.Children.Add(chatPages);
         var columns=conversations=new Grid();columns.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(190)});columns.ColumnDefinitions.Add(new ColumnDefinition());((Border)w.FindName("ChatHost")).Child=columns;ProfilePage();SwitchPage(false);
         panel=new StackPanel {Margin=new Thickness(8)};chatPages.Items.Add(new TabItem{Header="好友管理",Content=panel});panel.Children.Add(new TextBlock{Text="好友管理",FontWeight=FontWeights.Bold});var add=Field("好友账号","");var row=Row();Btn(row,"发送申请",async delegate{await Api("request",new{peer=add.Text.Trim()});add.Clear();await Sync();});pending=new TextBlock {TextWrapping=TextWrapping.Wrap};panel.Children.Add(pending);requests=new ComboBox {ToolTip="收到的好友申请"};panel.Children.Add(requests);var rr=Row();foreach(var a in new[]{"accept","decline"}){var op=a;Btn(rr,op=="accept"?"同意申请":"拒绝申请",async delegate{var p=requests.SelectedItem as string;if(p==null)throw new Exception("当前没有选中的申请。");await Api(op,new{peer=p});await Sync();});}
@@ -170,16 +179,24 @@ sealed partial class CatChat {
         var right=new DockPanel();Grid.SetColumn(right,1);columns.Children.Add(right);panel=new StackPanel();DockPanel.SetDock(panel,Dock.Top);right.Children.Add(panel);conversation=new TextBlock{FontWeight=FontWeights.Bold,TextTrimming=TextTrimming.CharacterEllipsis};panel.Children.Add(conversation);detailsLine=new TextBlock{FontSize=12,Foreground=Brushes.DimGray,TextTrimming=TextTrimming.CharacterEllipsis};panel.Children.Add(detailsLine);
         panel=new StackPanel();DockPanel.SetDock(panel,Dock.Bottom);right.Children.Add(panel);
         lines=new StackPanel();log=new ScrollViewer {Content=lines,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};log.Resources[typeof(ScrollBar)]=w.FindResource("CatScroll");wall=new Border{Child=log,Background=Wallpaper(WallpaperIndex()),CornerRadius=new CornerRadius(12),Padding=new Thickness(8),Margin=new Thickness(0,5,0,6)};right.Children.Add(wall);
-        InitTools();ShowLog();draft=new TextBox{MinHeight=40,MaxLength=2000,Padding=new Thickness(4),Margin=new Thickness(0,1,0,4)};System.Windows.Automation.AutomationProperties.SetName(draft,"消息输入框");panel.Children.Add(draft);
-        friends.SelectionChanged+=delegate{if(!sorting)ChangePeer();};row=Row();row.HorizontalAlignment=HorizontalAlignment.Right;AddStickerPicker(row);mentionButton=Btn(row,"@成员",delegate{PickMention();return Task.FromResult(0);});mentionButton.SetResourceReference(Control.BackgroundProperty,"ThemeHeader");mentionButton.Visibility=Visibility.Collapsed;foreach(var v in new[]{"shake","send"}){var op=v;var button=Btn(row,op=="send"?"发送":"抖一抖",async delegate {var p=Selected();if(p==null)throw new Exception("请先选中好友。");var body=draft.Text;if(op=="send"&&string.IsNullOrWhiteSpace(body))return;if(op=="send")draft.Clear();await QueueSend(op,p,op=="shake"?"":body);},op!="shake");
+        InitTools();var tools=Row();tools.HorizontalAlignment=HorizontalAlignment.Left;AddStickerPicker(tools);AddHistoryDrawer(tools);mentionButton=Btn(tools,"@成员",delegate{PickMention();return Task.FromResult(0);});mentionButton.SetResourceReference(Control.BackgroundProperty,"ThemeHeader");mentionButton.Visibility=Visibility.Collapsed;
+        ShowLog();draft=new TextBox{MinHeight=40,MaxLength=2000,Padding=new Thickness(4),Margin=new Thickness(0,1,0,4)};System.Windows.Automation.AutomationProperties.SetName(draft,"消息输入框");panel.Children.Add(draft);
+        friends.SelectionChanged+=delegate{if(!sorting)ChangePeer();};row=Row();row.HorizontalAlignment=HorizontalAlignment.Right;foreach(var v in new[]{"shake","send"}){var op=v;var button=Btn(row,op=="send"?"发送":"抖一抖",async delegate {var p=Selected();if(p==null)throw new Exception("请先选中好友。");var body=draft.Text;if(op=="send"&&string.IsNullOrWhiteSpace(body))return;if(op=="send")draft.Clear();await QueueSend(op,p,op=="shake"?"":body);},op!="shake");
             if(op=="send"){button.Background=new SolidColorBrush(Color.FromRgb(42,111,95));button.Foreground=Brushes.White;button.FontWeight=FontWeights.Bold;}else button.SetResourceReference(Control.BackgroundProperty,"ThemeHeader");
             if(op=="shake")shakeButton=button;
             if(op=="send"){button.ToolTip="按 Enter 发送";draft.ToolTip="Ctrl+V 粘贴截图";draft.PreviewKeyDown+=PasteImage;draft.KeyDown+=(s,e)=>{if(e.Key!=System.Windows.Input.Key.Enter || System.Windows.Input.Keyboard.Modifiers!=System.Windows.Input.ModifierKeys.None)return;e.Handled=true;if(!e.IsRepeat && button.IsEnabled && !string.IsNullOrWhiteSpace(draft.Text))button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));};}
         }}
-    static readonly string[] Stickers={"贴贴","收到","晚安","加油","早安","谢谢","抱抱","干杯","庆祝","撒花","害羞","心动","疑惑","震惊","委屈","生气","偷笑","摸鱼","开饭","喝茶","点赞","思考","拜拜","辛苦啦"};
-    static readonly string[] StickerMarks={"♥","✓","Zz","★","☀","🎁","🫂","🥂","🎉","🌸","☺","💕","?","!","💧","💢","🤭","🐟","🍚","🍵","👍","…","👋","☕"};
+    static readonly string[] Stickers=("贴贴 收到 晚安 加油 早安 谢谢 抱抱 干杯 庆祝 撒花 害羞 心动 疑惑 震惊 委屈 生气 偷笑 摸鱼 开饭 喝茶 "+
+        "点赞 思考 拜拜 辛苦啦 欢迎 好久不见 在吗 来啦 没问题 好耶 别急 等我 对不起 原谅你 同意 不行 保密 听你的 交给我 明天见 "+
+        "开心 得意 期待 感动 满足 惊喜 傲娇 紧张 发呆 好奇 心虚 无语 尴尬 羡慕 崩溃 困困 放空 淡定 无辜 笑哭 "+
+        "晒太阳 看月亮 看书 听歌 追剧 打游戏 画画 拍照 收快递 睡午觉 吃西瓜 吃蛋糕 喝奶茶 啃饼干 吃火锅 吃寿司 吃布丁 吃草莓 吃面 喝果汁 "+
+        "蹦蹦 摇尾巴 爱心扑通 转圈圈 招财猫 开心跳 摇头晃脑 亲亲 起舞 挥爪 欢呼扭扭 点点头 打气 揉揉脸 打滚 踩奶 左右摇 音浪 心花怒放 谢幕").Split(' ');
+    static readonly string[] StickerMarks=("♥ ✓ Zz ★ ☀ 🎁 🫂 🥂 🎉 🌸 ☺ 💕 ? ! 💧 💢 🤭 🐟 🍚 🍵 "+
+        "👍 … 👋 ☕ ✿ ✨ ? 🐾 OK ♪ ⌛ ⏳ ♡ ♥ ✓ × 🔒 ♬ ★ ☾ "+
+        "☀ ♛ ☆ ♡ ☺ 🎈 ♕ ! … ? 汗 — 囧 ☆ ⚡ Zz ☁ ○ ♡ 😂 "+
+        "☀ ☾ 📖 ♫ 📺 🎮 🎨 📷 📦 Zz 🍉 🍰 🧋 🍪 🍲 🍣 🍮 🍓 🍜 🧃 "+
+        "↑ ≈ ♥ ✧ ¥ ↑ ♪ ♡ ♫ 👋 ★ ✓ ⚡ ☺ ↻ 🐾 ↔ ♫ 🌸 ✿").Split(' ');
     static string StickerCode(string label){return "[秒秒喵·"+label+"]";}
-    ImageSource stickerCat;
     async void PasteImage(object sender,KeyEventArgs e){
         if(e.Key!=Key.V || Keyboard.Modifiers!=ModifierKeys.Control)return;
         try{
@@ -205,6 +222,7 @@ sealed partial class CatChat {
         }catch(Exception ex){info.Text="图片未发送："+ex.Message;}
     }
     FrameworkElement MessageContent(Msg m){
+        if(m.kind=="send"&&m.body!=null&&m.body.StartsWith("[秒秒喵·",StringComparison.Ordinal)){int index=Array.FindIndex(Stickers,s=>StickerCode(s)==m.body);if(index>=0)return Sticker(index);}
         if(m.kind=="image")try{
             using(var stream=new MemoryStream(Convert.FromBase64String(m.body))){
                 var picture=new BitmapImage();picture.BeginInit();picture.CacheOption=BitmapCacheOption.OnLoad;picture.DecodePixelWidth=265;picture.StreamSource=stream;picture.EndInit();picture.Freeze();
@@ -214,14 +232,30 @@ sealed partial class CatChat {
         return new TextBlock{Text=m.kind=="shake"?"抖了一下喵喵":m.body,TextWrapping=TextWrapping.Wrap};
     }
     FrameworkElement Sticker(int i){
-        if(stickerCat==null){using(var icon=System.Drawing.Icon.ExtractAssociatedIcon(typeof(CatChat).Assembly.Location)){stickerCat=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());stickerCat.Freeze();}}
-        var group=new StackPanel();var picture=new Grid{Width=48,Height=34};group.Children.Add(picture);
-        picture.Children.Add(new Image{Width=40,Height=34,Source=stickerCat,RenderTransformOrigin=new Point(.5,.6),RenderTransform=new RotateTransform(new[]{-10,0,12,-6}[i%4])});
-        picture.Children.Add(new TextBlock{Text=StickerMarks[i],FontFamily=new FontFamily("Segoe UI Emoji, Segoe UI Symbol"),FontWeight=FontWeights.Bold,FontSize=13,Foreground=new[]{Brushes.Crimson,Brushes.Teal,Brushes.SlateBlue,Brushes.DarkOrange}[i%4],HorizontalAlignment=HorizontalAlignment.Right});group.Children.Add(new TextBlock{Text=Stickers[i],FontSize=11,TextAlignment=TextAlignment.Center});return group;
+        var group=new StackPanel();var picture=new Grid{Width=33,Height=25};group.Children.Add(picture);
+        var catFace=new Image{Width=22,Height=22,Source=CatAvatars.Get(i%6),RenderTransformOrigin=new Point(.5,.65)};picture.Children.Add(catFace);
+        if(i>=80){var motion=new TransformGroup();var tilt=new RotateTransform();var lift=new TranslateTransform();var pulse=new ScaleTransform(1,1);motion.Children.Add(pulse);motion.Children.Add(tilt);motion.Children.Add(lift);catFace.RenderTransform=motion;
+            var anim=new DoubleAnimation{From=i%3==0?-15:i%3==1?0:.82,To=i%3==0?15:i%3==1?-4:1.12,Duration=TimeSpan.FromMilliseconds(300+i%4*80),AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever};
+            Animatable target=i%3==0?(Animatable)tilt:i%3==1?(Animatable)lift:pulse;var property=i%3==0?RotateTransform.AngleProperty:i%3==1?TranslateTransform.YProperty:ScaleTransform.ScaleYProperty;
+            catFace.IsVisibleChanged+=delegate{target.BeginAnimation(property,catFace.IsVisible?anim:null);};}
+        picture.Children.Add(new TextBlock{Text=StickerMarks[i],FontFamily=new FontFamily("Segoe UI Emoji, Segoe UI Symbol"),FontWeight=FontWeights.Bold,FontSize=11,Foreground=new[]{Brushes.Crimson,Brushes.Teal,Brushes.SlateBlue,Brushes.DarkOrange}[i%4],HorizontalAlignment=HorizontalAlignment.Right});group.Children.Add(new TextBlock{Text=Stickers[i],FontSize=11,TextAlignment=TextAlignment.Center});return group;
     }
-    void AddStickerPicker(StackPanel row){var button=new Button{Content="喵喵表情",Margin=new Thickness(0,3,5,3)};row.Children.Add(button);var items=new System.Windows.Controls.Primitives.UniformGrid{Columns=6};var pop=new System.Windows.Controls.Primitives.Popup{PlacementTarget=button,Placement=System.Windows.Controls.Primitives.PlacementMode.Top,StaysOpen=false,AllowsTransparency=true,Child=new Border{Background=Brushes.FloralWhite,BorderBrush=Brushes.BurlyWood,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10),Padding=new Thickness(5),Child=items}};
-        button.Click+=delegate{if(Selected()==null){info.Text="请先选中好友。";return;}pop.IsOpen=true;};for(int i=0;i<Stickers.Length;i++){string code=StickerCode(Stickers[i]);var choice=new Button{Content=Sticker(i),Padding=new Thickness(3,2,3,2),Margin=new Thickness(1),ToolTip="发送："+Stickers[i]};items.Children.Add(choice);choice.Click+=async delegate{var peer=Selected();pop.IsOpen=false;if(peer==null)return;try{await QueueSend("send",peer,code);}catch(Exception ex){info.Text=ex.Message;}};}}
-    void ShowLog(){var p=Selected();var friend=friends.SelectedItem as Friend;conversation.Text=friend==null?"会话":friend.DisplayName;detailsLine.Visibility=friend==null?Visibility.Collapsed:Visibility.Visible;detailsLine.Text=friend==null?"":friend.members!=null?"群聊 · "+friend.members.Length+" 人 · 公告："+(string.IsNullOrWhiteSpace(friend.bio)?"暂无":friend.bio):"账号："+friend.name+"    签名："+(string.IsNullOrWhiteSpace(friend.bio)?"暂无签名":friend.bio);detailsLine.ToolTip=detailsLine.Text;lines.Children.Clear();foreach(var m in history.Concat(outbox).Where(m=>Peer(m)==p)){bool mine=m.src==me;var group=new StackPanel();group.Children.Add(new TextBlock{Text=m.src+" · "+new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddSeconds(m.ts).ToLocalTime().ToString("MM-dd HH:mm"),FontSize=11,Foreground=Brushes.DimGray});int i=m.kind=="send"?Array.FindIndex(Stickers,s=>StickerCode(s)==m.body || "[秒秒\u732b·"+s+"]"==m.body):-1;group.Children.Add(i>=0?Sticker(i):MessageContent(m));var bubble=new Border{Child=group,MaxWidth=285,HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left,CornerRadius=new CornerRadius(11),Background=mine?new SolidColorBrush(Color.FromRgb(205,235,222)):Brushes.Bisque,Padding=new Thickness(9,5,9,5),Margin=new Thickness(0,3,0,3)};Decorate(m,group,bubble);lines.Children.Add(bubble);}if(lines.Children.Count==0)lines.Children.Add(new TextBlock{Text=p==null?"在左侧选择喵友，或到「聊天设置」添加好友。":"和 "+p+" 打个招呼吧。",TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,Foreground=Brushes.Gray,Margin=new Thickness(0,62,0,0)});log.ScrollToEnd();}
+    void AddStickerPicker(StackPanel row){var button=new Button{Content="喵喵表情",Margin=new Thickness(0,3,5,3)};row.Children.Add(button);
+        var layout=new StackPanel{Width=280};var tabs=new UniformGrid{Columns=5};layout.Children.Add(tabs);var items=new UniformGrid{Columns=5};layout.Children.Add(items);
+        var shell=new Border{BorderBrush=Brushes.BurlyWood,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10),Padding=new Thickness(5),Child=layout};shell.SetResourceReference(Border.BackgroundProperty,"ThemeSurface");
+        var pop=new Popup{PlacementTarget=button,Placement=PlacementMode.Top,StaysOpen=true,AllowsTransparency=true,Child=shell};
+        Action<int> page=delegate(int n){items.Children.Clear();for(int t=0;t<tabs.Children.Count;t++)((Button)tabs.Children[t]).FontWeight=t==n?FontWeights.Bold:FontWeights.Normal;
+            for(int i=n*20;i<(n+1)*20;i++){string code=StickerCode(Stickers[i]);var choice=new Button{Content=Sticker(i),Padding=new Thickness(3,2,3,2),Margin=new Thickness(1),ToolTip="发送："+Stickers[i]};items.Children.Add(choice);choice.Click+=async delegate{var peer=Selected();pop.IsOpen=false;if(peer==null)return;try{await QueueSend("send",peer,code);}catch(Exception ex){info.Text=ex.Message;}};}};
+        foreach(string name in new[]{"常用","招呼","心情","日常","动态"}){int n=tabs.Children.Count;var tab=new Button{Content=name,Padding=new Thickness(6,3,6,3),Margin=new Thickness(1)};tabs.Children.Add(tab);tab.Click+=delegate{page(n);};}
+        MouseButtonEventHandler outside=delegate{if(!button.IsMouseOver&&!shell.IsMouseOver)pop.IsOpen=false;};EventHandler inactive=delegate{pop.IsOpen=false;};
+        pop.Opened+=delegate{w.PreviewMouseDown+=outside;w.Deactivated+=inactive;};pop.Closed+=delegate{w.PreviewMouseDown-=outside;w.Deactivated-=inactive;};button.IsVisibleChanged+=delegate{if(!button.IsVisible)pop.IsOpen=false;};
+        button.Click+=delegate{if(pop.IsOpen){pop.IsOpen=false;return;}if(Selected()==null){info.Text="请先选中好友。";return;}if(items.Children.Count==0)page(0);pop.IsOpen=true;};}
+    IEnumerable<Msg> RecentMessages(string peer){
+        var latest=new Stack<Msg>(50);
+        foreach(var source in new[]{outbox,history})for(int i=source.Count-1;i>=0&&latest.Count<50;i--)if(Peer(source[i])==peer)latest.Push(source[i]);
+        return latest;
+    }
+    void ShowLog(){var p=Selected();var friend=friends.SelectedItem as Friend;conversation.Text=friend==null?"会话":friend.DisplayName;detailsLine.Visibility=friend==null?Visibility.Collapsed:Visibility.Visible;detailsLine.Text=friend==null?"":friend.members!=null?"群聊 · "+friend.members.Length+" 人 · 公告："+(string.IsNullOrWhiteSpace(friend.bio)?"暂无":friend.bio):"账号："+friend.name+"    签名："+(string.IsNullOrWhiteSpace(friend.bio)?"暂无签名":friend.bio);detailsLine.ToolTip=detailsLine.Text;lines.Children.Clear();if(refreshDrawer!=null)refreshDrawer();foreach(var m in RecentMessages(p)){bool mine=m.src==me;var group=new StackPanel();group.Children.Add(new TextBlock{Text=m.src+" · "+new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddSeconds(m.ts).ToLocalTime().ToString("MM-dd HH:mm"),FontSize=11,Foreground=Brushes.DimGray});int i=m.kind=="send"?Array.FindIndex(Stickers,s=>StickerCode(s)==m.body || "[秒秒\u732b·"+s+"]"==m.body):-1;group.Children.Add(i>=0?Sticker(i):MessageContent(m));var bubble=new Border{Child=group,MaxWidth=285,HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left,CornerRadius=new CornerRadius(11),Background=mine?new SolidColorBrush(Color.FromRgb(205,235,222)):Brushes.Bisque,Padding=new Thickness(9,5,9,5),Margin=new Thickness(0,3,0,3)};Decorate(m,group,bubble);lines.Children.Add(bubble);}if(lines.Children.Count==0)lines.Children.Add(new TextBlock{Text=p==null?"在左侧选择喵友，或到「聊天设置」添加好友。":"和 "+p+" 打个招呼吧。",TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,Foreground=Brushes.Gray,Margin=new Thickness(0,62,0,0)});log.ScrollToEnd();}
     readonly Queue<string> shakeNames=new Queue<string>();
     bool showingShake;
     public event Action ShakeStarting;
@@ -243,7 +277,7 @@ sealed partial class CatChat {
     }
     async Task Sync(){
         if(token==null||polling)return;var session=token;polling=true;
-        try{var r=await Api("sync",new{after=after,rooms=true});if(token!=session)return;
+        try{var r=await Api("sync",new{after=after,rooms=true,presence=UpdatePresence()});if(token!=session)return;
             if(GameSync!=null)GameSync(r.game,r.friends.Where(f=>f.online).Select(f=>f.name).ToArray());
             var next=r.friends.Concat(r.rooms??new Friend[0]).ToArray();bool changed=!roster.Select(RosterKey).SequenceEqual(next.Select(RosterKey));roster=next;
             if(!requests.Items.Cast<string>().SequenceEqual(r.requests)){var prev=requests.SelectedItem as string;requests.ItemsSource=r.requests;requests.SelectedItem=r.requests.Contains(prev)?prev:r.requests.FirstOrDefault();}

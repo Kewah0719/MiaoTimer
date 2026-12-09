@@ -10,6 +10,8 @@ def init(path):
         CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,salt BLOB,hash BLOB);
         CREATE TABLE IF NOT EXISTS profiles(name TEXT PRIMARY KEY,nick TEXT,bio TEXT,avatar INTEGER);
         CREATE TABLE IF NOT EXISTS sessions(key BLOB PRIMARY KEY,name TEXT,expires INT,seen INT);
+        CREATE TABLE IF NOT EXISTS presence(key BLOB PRIMARY KEY,state TEXT NOT NULL);
+        CREATE TRIGGER IF NOT EXISTS clear_presence AFTER DELETE ON sessions BEGIN DELETE FROM presence WHERE key=OLD.key; END;
         CREATE TABLE IF NOT EXISTS links(a TEXT,b TEXT,creator TEXT,accepted INT,PRIMARY KEY(a,b));
         CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY,src TEXT,dst TEXT,kind TEXT,body TEXT,ts INT);
         CREATE TABLE IF NOT EXISTS msg_meta(id INTEGER PRIMARY KEY,src TEXT,nonce TEXT,reply_to INTEGER,UNIQUE(src,nonce));
@@ -102,10 +104,17 @@ def action(c, op, d, token, ip):
         if not 1<=len(nick)<=24 or len(bio)>80 or type(avatar)!=int or not 0<=avatar<6: raise Error('昵称需 1–24 字，签名最多 80 字，请选择有效头像。')
         c.execute('INSERT OR REPLACE INTO profiles VALUES(?,?,?,?)',(me,nick,bio,avatar));return dict(profile=profile(c,me))
     if op=='sync':
+        if 'presence' in d:
+            state=d['presence']
+            if state not in ('online','busy','away'): raise Error('状态无效。')
+            c.execute('INSERT OR REPLACE INTO presence VALUES(?,?)',(key,state))
         friends=[]; requests=[]; pending=[]
         for a,b,creator,accepted in c.execute('SELECT * FROM links WHERE a=? OR b=?',(me,me)):
             other=b if a==me else a
-            if accepted: friends.append(dict(name=other,online=bool(c.execute('SELECT 1 FROM sessions WHERE name=? AND seen>? AND expires>? LIMIT 1',(other,now-25,now)).fetchone()),**profile(c,other)))
+            if accepted:
+                states={r[0] for r in c.execute("SELECT coalesce(p.state,'online') FROM sessions s LEFT JOIN presence p USING(key) WHERE s.name=? AND s.seen>? AND s.expires>?",(other,now-25,now))}
+                state=next((s for s in ('busy','online','away') if s in states),'offline')
+                friends.append(dict(name=other,online=bool(states),status=state,**profile(c,other)))
             else: (pending if creator==me else requests).append(other)
         rooms=[]; enabled=d.get('rooms') is True
         if enabled:
