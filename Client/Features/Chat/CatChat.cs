@@ -40,6 +40,16 @@ sealed class CatChat {
     readonly ChatTray tray;
     public CatChat(Window owner,Canvas cat,ContextMenu menu){this.owner=owner;this.cat=cat;tray=new ChatTray(delegate{Open();});entry=new MenuItem {Header="喵喵聊天"};menu.Items.Add(entry);entry.Click+=delegate {Open();};timer.Tick+=async delegate {await Sync();};owner.Loaded+=delegate{if(Registry.GetValue(ServerKey,"ChatSession",null) is byte[])Open(false);};owner.Closed+=delegate {timer.Stop();tray.Dispose();if(w!=null){closing=true;w.Close();}};}
     bool closing;
+    bool readCheckQueued;
+    void QueueReadCheck(){
+        if(readCheckQueued || closing)return;
+        readCheckQueued=true;
+        w.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(delegate{
+            readCheckQueued=false;
+            if(closing || !w.IsVisible || !w.IsActive || w.WindowState==WindowState.Minimized)return;
+            RefreshUnread();
+        }));
+    }
     string jumpTo;
     readonly HashSet<string> unread=new HashSet<string>();
     readonly SolidColorBrush unreadInk=new SolidColorBrush(Colors.ForestGreen);
@@ -61,8 +71,10 @@ sealed class CatChat {
     void Open(bool show=true){if(w==null){using(var xml=typeof(CatChat).Assembly.GetManifestResourceStream("ChatWindow.xaml"))w=(Window)System.Windows.Markup.XamlReader.Load(xml);w.FontFamily=owner.FontFamily;w.MaxHeight=SystemParameters.WorkArea.Height-16;
         ((System.Windows.Shapes.Rectangle)w.FindName("Portrait")).Fill=new VisualBrush(cat){Stretch=Stretch.Uniform};((FrameworkElement)w.FindName("DragBar")).MouseLeftButtonDown+=delegate{w.DragMove();};((Button)w.FindName("CloseChat")).Click+=delegate{w.Hide();};
         ((Button)w.FindName("MinimizeChat")).Click+=delegate{w.WindowState=WindowState.Minimized;};
+        w.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Escape && conversations!=null && conversations.IsVisible){e.Handled=true;w.WindowState=WindowState.Minimized;}};
         var portrait=(FrameworkElement)w.FindName("Portrait");portrait.MouseLeftButtonDown+=(s,e)=>{if(token!=null && chatPages!=null && chatPages.IsVisible){e.Handled=true;SwitchPage(false);draft.Focus();}};
-        w.Activated+=delegate{if(jumpTo==null&&unread.Count>0){var latest=history.LastOrDefault(m=>m.dst==me&&unread.Contains(m.src));jumpTo=latest!=null?latest.src:unread.First();}RefreshUnread();};w.MaxWidth=SystemParameters.WorkArea.Width-12;SetupGear((Button)w.FindName("Gear"));
+        w.Activated+=delegate{if(jumpTo==null&&unread.Count>0){var latest=history.LastOrDefault(m=>m.dst==me&&unread.Contains(m.src));jumpTo=latest!=null?latest.src:unread.First();}QueueReadCheck();};
+        w.StateChanged+=delegate{if(w.WindowState!=WindowState.Minimized)QueueReadCheck();};w.MaxWidth=SystemParameters.WorkArea.Width-12;SetupGear((Button)w.FindName("Gear"));
         w.Closing+=(s,e)=>{if(!closing){e.Cancel=true;w.Hide();}};Login();Restore();} if(show){
             var latest=history.LastOrDefault(m=>m.dst==me && unread.Contains(m.src));jumpTo=latest!=null?latest.src:unread.FirstOrDefault();
             RefreshUnread();w.Show();if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;w.Activate();RefreshUnread();}}
