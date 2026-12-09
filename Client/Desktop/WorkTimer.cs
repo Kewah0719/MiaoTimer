@@ -10,14 +10,17 @@ using System.Windows.Threading;
 
 partial class CatApp {
     static bool IsWorking(DateTime now) {
-        var end=now.Date+endTime;
-        if(now>=end) end=end.AddDays(1);
-        return now>=end-TimeSpan.FromHours((double)hours);
+        var elapsed=Offset(startTime,now.TimeOfDay);var pause=Offset(startTime,lunchTime);
+        return elapsed<Span(startTime,endTime)&&(elapsed<pause||elapsed>=pause+TimeSpan.FromMinutes(lunchMinutes));
     }
+    static double Worked(DateTime date,DateTime from,DateTime to){
+        var start=date+startTime;var end=start+Span(startTime,endTime);var pause=start+Offset(startTime,lunchTime);
+        return Overlap(start,end,from,to)-Overlap(pause,pause.AddMinutes(lunchMinutes),from,to);
+    }
+    static double Overlap(DateTime a,DateTime b,DateTime from,DateTime to){return Math.Max(0,((b<to?b:to)-(a>from?a:from)).TotalSeconds);}
+    static DateTime ShiftDate(DateTime now){return now.TimeOfDay<startTime && now<now.Date.AddDays(-1)+startTime+Span(startTime,endTime)?now.Date.AddDays(-1):now.Date;}
     static double WorkProgress(DateTime now) {
-        var shift=TimeSpan.FromHours((double)hours); var end=now.Date+endTime;
-        if(now>=end.AddDays(1)-shift) end=end.AddDays(1);
-        return Math.Max(0,Math.Min(1,1-(end-now).TotalSeconds/shift.TotalSeconds));
+        var date=ShiftDate(now);return Math.Min(1,Worked(date,date,now)/((double)hours*3600));
     }
     static void AttachSummary(Window window, Canvas scene, Canvas cat, MemoBook book, CatExtras extras) {
         var total=new TextBlock { FontWeight=FontWeights.Bold, Foreground=Brushes.SaddleBrown };
@@ -28,16 +31,9 @@ partial class CatApp {
         var card=new Border { Child=stack, Background=Brushes.Cornsilk, BorderBrush=Brushes.Sienna, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(12), Padding=new Thickness(10,5,10,5), Visibility=Visibility.Collapsed };
         scene.Children.Add(card); Canvas.SetTop(card,176);
         Action refresh=delegate {
-            DateTime now=DateTime.Now, midnight=now.Date, end=midnight+endTime;
-            TimeSpan shift=TimeSpan.FromHours((double)hours);
-            double seconds=0;
-            // A night shift can contribute both early morning and late evening hours today.
-            for (int i=0;i<=1;i++) {
-                DateTime stop=end.AddDays(i), start=stop-shift;
-                seconds+=Math.Max(0,((now<stop?now:stop)-(start>midnight?start:midnight)).TotalSeconds);
-            }
+            DateTime now=DateTime.Now, midnight=now.Date, end=ShiftDate(now)+startTime+Span(startTime,endTime);
+            double seconds=Worked(midnight.AddDays(-1),midnight,now)+Worked(midnight,midnight,now);
             total.Text=pay==0 ? "今日收入：请右键设置工资" : "今日收入：¥"+(pay/days*(decimal)seconds/(hours*3600m)).ToString("N2");
-            if (now>=end && now>=end.AddDays(1)-shift) end=end.AddDays(1);
             clock.Text=now>=end ? "已下班啦！" : "下班倒计时："+TimeSpan.FromSeconds(Math.Ceiling((end-now).TotalSeconds)).ToString(@"hh\:mm\:ss");
             var pendingNote=book.NextToday(now);
             next.Text=pendingNote; next.ToolTip=pendingNote; next.Visibility=pendingNote==null?Visibility.Collapsed:Visibility.Visible;
@@ -47,7 +43,7 @@ partial class CatApp {
         var ticker=new DispatcherTimer { Interval=TimeSpan.FromSeconds(1) };
         ticker.Tick+=delegate { refresh(); }; window.Closed+=delegate { ticker.Stop(); };
         Point down=new Point(); bool pending=false;
-        cat.ToolTip="单击查看今日收入和下班倒计时 · 拖动移动 · 右键设置";
+        //cat.ToolTip="单击查看今日收入和下班倒计时 · 拖动移动 · 右键设置";
         cat.MouseLeftButtonDown+=delegate(object s,MouseButtonEventArgs e) { down=e.GetPosition(window); pending=cat.CaptureMouse(); };
         cat.LostMouseCapture+=delegate { pending=false; };
         cat.MouseMove+=delegate(object s,MouseEventArgs e) {

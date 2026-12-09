@@ -11,6 +11,12 @@ using System.Windows.Threading;
 partial class CatApp {
     static decimal pay, days = 22, hours = 8;
     static TimeSpan endTime = TimeSpan.FromHours(18);
+    static TimeSpan startTime=TimeSpan.FromHours(9), lunchTime=TimeSpan.FromHours(12);
+    static int lunchMinutes=60;
+    static bool Clock(string s,out TimeSpan t){return TimeSpan.TryParseExact(s.Trim(),@"hh\:mm",System.Globalization.CultureInfo.InvariantCulture,out t);}
+    static TimeSpan Offset(TimeSpan from,TimeSpan to){return TimeSpan.FromTicks((to-from+TimeSpan.FromDays(1)).Ticks%TimeSpan.TicksPerDay);}
+    static TimeSpan Span(TimeSpan start,TimeSpan end){return start==end?TimeSpan.FromDays(1):Offset(start,end);}
+    static bool NetHours(TimeSpan start,TimeSpan end,TimeSpan lunch,int minutes,out decimal h){var span=Span(start,end);h=(decimal)(span.TotalMinutes-minutes)/60m;return minutes>=0 && h>0 && (minutes==0 || Offset(start,lunch).TotalMinutes+minutes<=span.TotalMinutes);}
     static bool Valid(decimal p, decimal d, decimal h) {
         return p >= .01m && p <= 1000000000m && d >= .01m && d <= 31 && h >= .01m && h <= 24;
     }
@@ -25,6 +31,11 @@ partial class CatApp {
             pay=p; days=d; hours=h;
             TimeSpan end;
             if (v.Length == 4 && TimeSpan.TryParseExact(v[3],@"hh\:mm",culture,out end)) endTime=end;
+            // Legacy settings used only a duration and finish time, with no lunch break.
+            startTime=Offset(TimeSpan.FromMinutes(Math.Round((double)hours*60)),endTime);lunchMinutes=0;
+            var saved=Microsoft.Win32.Registry.GetValue(AccountKey,"WorkSchedule",null) as string;
+            var parts=(saved??"").Split('|');TimeSpan st,et,lt;int mins;decimal net;
+            if(parts.Length==4&&Clock(parts[0],out st)&&Clock(parts[1],out et)&&Clock(parts[2],out lt)&&int.TryParse(parts[3],out mins)&&NetHours(st,et,lt,mins,out net)){startTime=st;endTime=et;lunchTime=lt;lunchMinutes=mins;hours=net;}
         }
     }
     static TextBox Field(StackPanel panel, string title, string value) {
@@ -77,24 +88,27 @@ partial class CatApp {
         money.Children.Add(new TextBlock { Text="每赚 1 元，小喵就记下 1 枚金币。", Foreground=ink });
         var salary=Field(money,"月工资（元）",pay==0 ? "" : pay.ToString());
         var workdays=Field(schedule,"每月上班天数",days.ToString());
-        var workhours=Field(schedule,"每天工作小时数",hours.ToString());
-        var finish=Field(schedule,"下班时间（24 小时制，如 18:00）",endTime.ToString(@"hh\:mm"));
+        var times=new Grid();times.ColumnDefinitions.Add(new ColumnDefinition());times.ColumnDefinitions.Add(new ColumnDefinition());schedule.Children.Add(times);
+        var left=new StackPanel{Margin=new Thickness(0,0,6,0)};var right=new StackPanel{Margin=new Thickness(6,0,0,0)};times.Children.Add(left);Grid.SetColumn(right,1);times.Children.Add(right);
+        var begin=Field(left,"上班时间（HH:mm）",startTime.ToString(@"hh\:mm"));var finish=Field(right,"下班时间（HH:mm）",endTime.ToString(@"hh\:mm"));
+        var lunch=Field(left,"午休开始（HH:mm）",lunchTime.ToString(@"hh\:mm"));var duration=Field(right,"午休时长（分钟，0 为不休）",lunchMinutes.ToString());
         var save=new Button { Content="保存设置", Foreground=ink, FontWeight=FontWeights.Bold, Background=mint, BorderBrush=ink, BorderThickness=new Thickness(2), Margin=new Thickness(0,12,0,0), Padding=new Thickness(7), IsDefault=true }; panel.Children.Add(save);
         save.Click += delegate {
             decimal p,d,h;
             bool noSalary=string.IsNullOrWhiteSpace(salary.Text);
-            if (!decimal.TryParse(noSalary?"0":salary.Text,out p) || !decimal.TryParse(workdays.Text,out d) || !decimal.TryParse(workhours.Text,out h) || !Valid(noSalary?1:p,d,h)) {
+            if (!decimal.TryParse(noSalary?"0":salary.Text,out p) || !decimal.TryParse(workdays.Text,out d) || !Valid(noSalary?1:p,d,1)) {
                 tabs.SelectedIndex=!noSalary && (!decimal.TryParse(salary.Text,out p) || p<.01m || p>1000000000m) ? 0 : 1;
-                MessageBox.Show(dialog,"请输入有效数字：月工资 0.01～10 亿，天数 0.01～31，每日工时 0.01～24。","检查设置"); return;
+                MessageBox.Show(dialog,"请输入有效数字：月工资 0.01～10 亿，天数 0.01～31。","检查设置"); return;
             }
-            TimeSpan end;
-            if (!TimeSpan.TryParseExact(finish.Text.Trim(),@"hh\:mm",System.Globalization.CultureInfo.InvariantCulture,out end)) { tabs.SelectedIndex=1; MessageBox.Show(dialog,"请输入 00:00 到 23:59 之间的下班时间。"); return; }
+            TimeSpan start,end,rest;int minutes;
+            if(!Clock(begin.Text,out start)||!Clock(finish.Text,out end)||!Clock(lunch.Text,out rest)||!int.TryParse(duration.Text,out minutes)||!NetHours(start,end,rest,minutes,out h)){tabs.SelectedIndex=1;MessageBox.Show(dialog,"时间格式为 HH:mm。午休时长须为非负整数，午休须在班次内且不能占满整个班次。");return;}
             int ms=BubbleMs[interval.SelectedIndex];
             string prov=province.Text.Trim(),town=city.Text.Trim();bool showWeather=skyOn.IsChecked==true;if(showWeather&&(prov.Length==0||town.Length==0)){tabs.SelectedItem=weatherTab;MessageBox.Show(dialog,"请填写省份和城市。");return;}
             try { Microsoft.Win32.Registry.SetValue(AccountKey,"Income",string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}|{1}|{2}|{3}",p,d,h,end.ToString(@"hh\:mm")));
                 Microsoft.Win32.Registry.SetValue(AccountKey,"Wardrobe1",string.Join(",",outfit));Microsoft.Win32.Registry.SetValue(AccountKey,"Dock",dock.IsChecked==true?1:0);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherEnabled",showWeather?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherProvince",prov);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherCity",town);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherAutoCity",autoCity.IsChecked==true?1:0);
+                Microsoft.Win32.Registry.SetValue(AccountKey,"WorkSchedule",string.Join("|",start.ToString(@"hh\:mm"),end.ToString(@"hh\:mm"),rest.ToString(@"hh\:mm"),minutes.ToString()));
                 Microsoft.Win32.Registry.SetValue(AccountKey,"NewsEnabled",newsOn.IsChecked==true?1:0);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"BubbleMs",ms);Microsoft.Win32.Registry.SetValue(AccountKey,"TimeBubble",timeBubble.IsChecked==true?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"IncomeBubble",incomeBubble.IsChecked==true?1:0); }
             catch (UnauthorizedAccessException) { MessageBox.Show(dialog,"无法保存到当前用户设置。"); return; }
@@ -102,7 +116,7 @@ partial class CatApp {
             weather.Apply(showWeather,prov,town,autoCity.IsChecked==true);
             news.Apply(newsOn.IsChecked==true);
             extras.Apply(outfit,dock.IsChecked==true); timer.Interval=TimeSpan.FromMilliseconds(ms); timer.IsEnabled=showTime||showIncome;
-            pay=p; days=d; hours=h; endTime=end; dialog.DialogResult=true;
+            pay=p; days=d; hours=h; startTime=start;endTime=end;lunchTime=rest;lunchMinutes=minutes;dialog.DialogResult=true;
         };
         dialog.ShowDialog();
     }

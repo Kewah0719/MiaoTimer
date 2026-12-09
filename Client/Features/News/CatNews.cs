@@ -22,7 +22,7 @@ sealed class CatNews {
         card=new Border{Child=title,Width=101+scene.Margin.Left,MinHeight=64,Padding=new Thickness(8,5,8,5),CornerRadius=new CornerRadius(10),BorderBrush=Brushes.Sienna,BorderThickness=new Thickness(1),Background=Brushes.FloralWhite};Canvas.SetLeft(card,3-scene.Margin.Left);Canvas.SetTop(card,103);scene.Children.Add(card);
         rotate.Tick+=delegate{if(headlines.Count>0){index=(index+1)%headlines.Count;Display();}};update.Tick+=async delegate{await Refresh();};w.Loaded+=delegate{loaded=true;Apply(Enabled);};w.Closed+=delegate{loaded=false;Apply(false);http.Dispose();};
     }
-    void Display(){title.Text=headlines.Count>0?headlines[index]:stale?"新闻暂不可用":"获取新闻中…";card.ToolTip=new ToolTip{Content=title.Text,FontSize=12};}
+    void Display(){title.Text=headlines.Count>0?headlines[index]:stale?"新闻暂不可用":"获取新闻中…";}
     public void Apply(bool enabled){Enabled=enabled;card.Visibility=enabled?Visibility.Visible:Visibility.Collapsed;if(!enabled||!loaded){rotate.Stop();update.Stop();if(request!=null){request.Cancel();request=null;}return;}if(update.IsEnabled)return;Display();rotate.Start();update.Start();StartRefresh();}
     async void StartRefresh(){await Refresh();}
     async Task Refresh(){if(request!=null)return;var current=request=new CancellationTokenSource();try{using(var r=await http.GetAsync("https://www.chinanews.com.cn/rss/scroll-news.xml",current.Token)){r.EnsureSuccessStatusCode();var bytes=await r.Content.ReadAsByteArrayAsync();if(current.IsCancellationRequested)return;var doc=new XmlDocument{XmlResolver=null};using(var xml=XmlReader.Create(new MemoryStream(bytes),new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null}))doc.Load(xml);
