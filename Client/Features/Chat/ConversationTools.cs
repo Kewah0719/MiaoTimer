@@ -54,7 +54,7 @@ sealed partial class CatChat {
     void Received(Msg m){outbox.RemoveAll(x=>x.src==m.src && (x.id==m.id || (m.nonce!=null&&x.nonce==m.nonce)));history.Add(m);}
     void Decorate(Msg m,StackPanel group,Border bubble){
         bubble.Tag=m;if(m.reply_to!=0){var q=history.FirstOrDefault(x=>x.id==m.reply_to);group.Children.Insert(1,new TextBlock{Text="↳ "+(q==null?"引用消息 #"+m.reply_to:Snippet(q)),Foreground=Brushes.DimGray,TextWrapping=TextWrapping.Wrap});}
-        if(m.src==me){if(m.failure!=null){var retry=new Button{Content="发送失败 · 点击重试",ToolTip=m.failure};retry.Click+=async delegate{await Deliver(m);};group.Children.Add(retry);}else group.Children.Add(new TextBlock{Text=m.id>0?"已发送":"发送中…",FontSize=10,Foreground=Brushes.DimGray});}
+        if(m.src==me&&m.id<=0&&m.failure==null)group.Children.Add(new TextBlock{Text="发送中…",FontSize=10,Foreground=Brushes.DimGray});
         if(m.id<=0)return;bubble.ContextMenu=new ContextMenu();var reply=new MenuItem{Header="引用回复"};bubble.ContextMenu.Items.Add(reply);reply.Click+=delegate{var p=Selected();if(p==null)return;quotes[p]=m;UpdateQuote();draft.Focus();};
     }
     Window ToolWindow(string title,object content,double width,double height){
@@ -83,7 +83,7 @@ sealed partial class CatChat {
         int page=0;const int size=25;string peer=null;Action render=delegate{if(drawer==null||!drawer.IsVisible)return;var selected=Selected();if(selected!=peer){peer=selected;page=0;if(query.Text.Length!=0){query.Clear();return;}}var f=friends.SelectedItem as Friend;title.Text=f==null?"":f.DisplayName;
             var term=query.Text.Trim();var matches=history.AsEnumerable().Reverse().Where(m=>Peer(m)==peer&&(term.Length==0||Summary(m).IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0||m.src.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0)).ToArray();
             int pages=Math.Max(1,(matches.Length+size-1)/size);page=Math.Min(page,pages-1);count.Text=matches.Length==0?"暂无匹配的记录":"共 "+matches.Length+" 条 · 第 "+(page+1)+" / "+pages+" 页";newer.IsEnabled=page>0;older.IsEnabled=page+1<pages;rows.Children.Clear();
-            foreach(var m in matches.Skip(page*size).Take(size)){rows.Children.Add(new TextBlock{Text=m.src+" · "+new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddSeconds(m.ts).ToLocalTime().ToString("yyyy-MM-dd HH:mm"),FontSize=11,Foreground=Brushes.DimGray,Margin=new Thickness(0,8,0,2)});rows.Children.Add(MessageContent(m));}
+            foreach(var m in matches.Skip(page*size).Take(size)){rows.Children.Add(new TextBlock{Text=m.src+" · "+new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddSeconds(m.ts).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),FontSize=11,Foreground=Brushes.DimGray,Margin=new Thickness(0,8,0,2)});rows.Children.Add(MessageContent(m));}
         };refreshDrawer=render;
         query.TextChanged+=delegate{page=0;render();scroll.ScrollToTop();};newer.Click+=delegate{page--;render();scroll.ScrollToTop();};older.Click+=delegate{page++;render();scroll.ScrollToTop();};
         toggle.Click+=delegate{
@@ -97,6 +97,13 @@ sealed partial class CatChat {
             drawer.Closed+=delegate{w.LocationChanged-=align;((ContentControl)drawer.FindName("Body")).Content=null;drawer=null;};drawer.Show();render();query.Focus();
         };
         tools.IsVisibleChanged+=delegate{if(!tools.IsVisible&&drawer!=null)drawer.Close();};
+    }
+    FrameworkElement WithFailureIndicator(Msg m,Border bubble){
+        if(m.failure==null||m.src!=me)return bubble;
+        var row=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
+        var retry=new Button{Content=new System.Windows.Shapes.Ellipse{Width=10,Height=10,Fill=Brushes.Crimson},Padding=new Thickness(5),Margin=new Thickness(0,0,4,0),VerticalAlignment=VerticalAlignment.Center,Background=Brushes.Transparent,ToolTip="发送失败，点击重试："+m.failure};
+        retry.Template=new ControlTemplate(typeof(Button)){VisualTree=new FrameworkElementFactory(typeof(ContentPresenter))};retry.MinWidth=20;retry.MinHeight=20;retry.HorizontalContentAlignment=HorizontalAlignment.Center;retry.VerticalContentAlignment=VerticalAlignment.Center;
+        System.Windows.Automation.AutomationProperties.SetName(retry,"发送失败，点击重试");retry.Click+=async delegate{await Deliver(m);};row.Children.Add(retry);row.Children.Add(bubble);return row;
     }
     void CloseNote(){if(noteTimer!=null)noteTimer.Stop();if(note!=null)note.IsOpen=false;note=null;}
     public event Action NoteStarting;

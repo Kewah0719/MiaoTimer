@@ -1,5 +1,7 @@
 using System;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -11,6 +13,14 @@ using System.Windows.Threading;
 partial class CatApp {
     static readonly FontFamily CartoonFont = new FontFamily("Comic Sans MS, YouYuan, Microsoft YaHei UI");
     const string AccountKey = @"HKEY_CURRENT_USER\Software\MiaoTimer";
+    [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int GetWindowStyle(IntPtr hwnd,int index);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int cx,int cy,uint flags);
+    static void MaintainPetLayer(Window pet){
+        var check=new DispatcherTimer{Interval=TimeSpan.FromSeconds(2)};
+        Action restore=delegate{if(!pet.IsVisible||pet.WindowState==WindowState.Minimized)return;var h=new WindowInteropHelper(pet).Handle;
+            if(h!=IntPtr.Zero&&(GetWindowStyle(h,-20)&8)==0)SetWindowPos(h,new IntPtr(-1),0,0,0,0,0x13); // TOPMOST, no move/resize/activation
+        };check.Tick+=delegate{restore();};pet.Loaded+=delegate{restore();check.Start();};pet.Closed+=delegate{check.Stop();};
+    }
     [STAThread] static void Main(string[] args) {
         if(args.Length==1 && args[0]=="--fm-player"){Environment.ExitCode=FmPlayer.Run();return;}
         var app = new Application();
@@ -24,6 +34,7 @@ partial class CatApp {
         using (var xml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Cat.xaml"))
             window = (Window)XamlReader.Load(xml);
         window.FontFamily=CartoonFont;
+        MaintainPetLayer(window);
         var scene = (Canvas)window.FindName("Scene");
         var cat = (Canvas)window.FindName("Cat");
         LoadIncome();
