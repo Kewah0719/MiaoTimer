@@ -19,7 +19,7 @@ sealed class CatNews {
     public CatNews(Window w,Canvas scene,string key){
         Enabled=!object.Equals(Registry.GetValue(key,"NewsEnabled",1),0);
         title=new TextBlock{FontSize=12,LineHeight=14,MaxHeight=56,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=Brushes.SaddleBrown};
-        card=new Border{Child=title,Width=101+scene.Margin.Left,MinHeight=64,Padding=new Thickness(8,5,8,5),CornerRadius=new CornerRadius(10),BorderBrush=Brushes.Sienna,BorderThickness=new Thickness(1),Background=Brushes.FloralWhite};Canvas.SetLeft(card,3-scene.Margin.Left);Canvas.SetTop(card,103);scene.Children.Add(card);
+        card=new Border{Child=title,Width=101+scene.Margin.Left,MinHeight=64,Padding=new Thickness(8,5,8,5),CornerRadius=new CornerRadius(10),BorderBrush=Brushes.Sienna,BorderThickness=new Thickness(1),Background=Brushes.FloralWhite};card.SetResourceReference(UIElement.OpacityProperty,"DesktopBubbleOpacity");Canvas.SetLeft(card,3-scene.Margin.Left);Canvas.SetTop(card,103);scene.Children.Add(card);
         rotate.Tick+=delegate{if(headlines.Count>0){index=(index+1)%headlines.Count;Display();}};update.Tick+=async delegate{await Refresh();};w.Loaded+=delegate{loaded=true;Apply(Enabled);};w.Closed+=delegate{loaded=false;Apply(false);http.Dispose();};
     }
     void Display(){title.Text=headlines.Count>0?headlines[index]:stale?"新闻暂不可用":"获取新闻中…";}

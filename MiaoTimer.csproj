@@ -33,9 +33,13 @@
     <Compile Include="Client\Desktop\CatExtras.cs;Client\Desktop\Wardrobe.cs;Client\Desktop\WorkTimer.cs"/>
     <Compile Include="Client\Features\Chat\CatChat.cs;Client\Features\Games\CatGames.cs;Client\Features\Memos\MemoBook.cs;Client\Features\Novels\CatNovels.cs"/>
     <Compile Include="Client\Features\Audio\CatMusic.cs;Client\Features\Audio\CatSongs.cs"/>
+    <Compile Include="Client\Features\Audio\FmPlayer.cs"/>
+    <EmbeddedResource Include="Client\Features\Audio\DomesticRadio.json"><LogicalName>DomesticRadio.json</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Desktop\Cat.xaml"><LogicalName>Cat.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Resources\MenuTheme.xaml"><LogicalName>MenuTheme.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Resources\MiaoTray.ico"><LogicalName>MiaoTray.ico</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Client\Resources\MiaoTrayUnread.ico"><LogicalName>MiaoTrayUnread.ico</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Client\Resources\MiaoTrayBlank.ico"><LogicalName>MiaoTrayBlank.ico</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Resources\ToolWindow.xaml"><LogicalName>ToolWindow.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Features\Chat\ChatWindow.xaml"><LogicalName>ChatWindow.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="Client\Features\Audio\MusicWindow.xaml"><LogicalName>MusicWindow.xaml</LogicalName></EmbeddedResource>

@@ -273,7 +273,7 @@ sealed partial class CatChat {
         showingShake=true;if(ShakeStarting!=null)ShakeStarting();var name=shakeNames.Dequeue();
         var motion=Jiggle();motion.IsAdditive=true;cat.BeginAnimation(Canvas.LeftProperty,motion);
         var popup=new System.Windows.Controls.Primitives.Popup {PlacementTarget=cat,Placement=System.Windows.Controls.Primitives.PlacementMode.Top,AllowsTransparency=true,IsHitTestVisible=false,Child=new Border {CornerRadius=new CornerRadius(12),BorderBrush=Brushes.Sienna,BorderThickness=new Thickness(2),Background=Brushes.Cornsilk,Padding=new Thickness(9,5,9,5),Child=new TextBlock {Text=name+" 抖了你一下",FontFamily=owner.FontFamily,Foreground=Brushes.SaddleBrown,MaxWidth=225,TextWrapping=TextWrapping.Wrap}}};
-        popup.IsOpen=true;var hold=new DispatcherTimer {Interval=TimeSpan.FromSeconds(3)};hold.Tick+=delegate{hold.Stop();popup.IsOpen=false;showingShake=false;ShowCatShake();};hold.Start();
+        ((FrameworkElement)popup.Child).SetResourceReference(UIElement.OpacityProperty,"DesktopBubbleOpacity");popup.IsOpen=true;var hold=new DispatcherTimer {Interval=TimeSpan.FromSeconds(3)};hold.Tick+=delegate{hold.Stop();popup.IsOpen=false;showingShake=false;ShowCatShake();};hold.Start();
     }
     async Task Sync(){
         if(token==null||polling)return;var session=token;polling=true;

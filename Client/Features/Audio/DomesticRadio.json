@@ -1,0 +1,162 @@
+[
+  {
+    "title": "河南新闻广播",
+    "genre": "综合广播",
+    "direct": "https://stream.hndt.com/live/xinwen/playlist.m3u8"
+  },
+  {
+    "title": "河南交通广播",
+    "genre": "综合广播",
+    "direct": "https://stream.hndt.com/live/jiaotong/playlist.m3u8"
+  },
+  {
+    "title": "河南戏曲广播",
+    "genre": "综合广播",
+    "direct": "https://stream.hndt.com/live/yule/playlist.m3u8"
+  },
+  {
+    "title": "河南音乐广播",
+    "genre": "综合广播",
+    "direct": "https://stream.hndt.com/live/yinyue/playlist.m3u8"
+  },
+  {
+    "title": "My Radio",
+    "genre": "综合广播",
+    "direct": "https://stream.hndt.com/live/yingshi/playlist.m3u8"
+  },
+  {
+    "title": "CRI环球资讯广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxhqzx01/playlist.m3u8"
+  },
+  {
+    "title": "CRI华语环球广播",
+    "genre": "综合广播",
+    "direct": "https://sk.cri.cn/hyhq.m3u8"
+  },
+  {
+    "title": "CRI英语环球广播 China Plus Radio",
+    "genre": "综合广播",
+    "direct": "https://sk.cri.cn/am846.m3u8"
+  },
+  {
+    "title": "CRI南海之声",
+    "genre": "综合广播",
+    "direct": "https://sk.cri.cn/nhzs.m3u8"
+  },
+  {
+    "title": "CRI粤语国际",
+    "genre": "综合广播",
+    "direct": "https://sk.cri.cn/hxfh.m3u8"
+  },
+  {
+    "title": "上海长三角之声",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32dfgbdt/playlist.m3u8"
+  },
+  {
+    "title": "上海第一财经广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32dycjgb/playlist.m3u8"
+  },
+  {
+    "title": "江苏故事广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32jsgsgb/playlist.m3u8"
+  },
+  {
+    "title": "江苏新闻综合广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32jsxwzhgb/playlist.m3u8"
+  },
+  {
+    "title": "江苏文艺广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32jswygb/playlist.m3u8"
+  },
+  {
+    "title": "安徽之声",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxahxxgb/playlist.m3u8"
+  },
+  {
+    "title": "安徽交通广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxahjtgb/playlist.m3u8"
+  },
+  {
+    "title": "湖北之声",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32hubzsgb/playlist.m3u8"
+  },
+  {
+    "title": "山东乡村广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxsdxcgb/playlist.m3u8"
+  },
+  {
+    "title": "陕西新闻广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxsxxxwgb/playlist.m3u8"
+  },
+  {
+    "title": "浙江民生资讯广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxzjmsgb/playlist.m3u8"
+  },
+  {
+    "title": "四川综合广播四川之声",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxsczhgb/playlist.m3u8"
+  },
+  {
+    "title": "贵州故事广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32gzgsgb/playlist.m3u8"
+  },
+  {
+    "title": "呼伦贝尔汉语广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32nmghlbehygb/playlist.m3u8"
+  },
+  {
+    "title": "云南新闻广播",
+    "genre": "综合广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxynxwgb/playlist.m3u8"
+  },
+  {
+    "title": "CRI HIT FM (广州)",
+    "genre": "音乐广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxhitfm/playlist.m3u8"
+  },
+  {
+    "title": "内蒙古音乐之声",
+    "genre": "音乐广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32nmgyygb/playlist.m3u8"
+  },
+  {
+    "title": "广西音乐广播",
+    "genre": "音乐广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32gxwygb/playlist.m3u8"
+  },
+  {
+    "title": "江苏经典流行音乐广播",
+    "genre": "音乐广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32jsjdlxyy/playlist.m3u8"
+  },
+  {
+    "title": "深圳飞扬971",
+    "genre": "音乐广播",
+    "direct": "https://satellitepull.cnr.cn/live/wxszfy971/playlist.m3u8"
+  },
+  {
+    "title": "黑龙江音乐广播",
+    "genre": "音乐广播",
+    "direct": "https://satellitepull.cnr.cn/live/wx32hljyygb/playlist.m3u8"
+  },
+  {
+    "title": "青岛音体广播",
+    "genre": "音乐广播",
+    "direct": "https://video11.qtv.com.cn/zhiboytgb-sd/manifest.m3u8"
+  }
+]

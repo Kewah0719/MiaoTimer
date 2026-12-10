@@ -29,7 +29,7 @@ partial class CatApp {
         var next=new TextBlock { MaxWidth=222, TextTrimming=TextTrimming.CharacterEllipsis, Margin=new Thickness(0,3,0,0), Foreground=Brushes.Teal, Cursor=Cursors.Hand };
         next.MouseLeftButtonUp+=delegate {book.OpenToday();}; stack.Children.Add(next);
         var card=new Border { Child=stack, Background=Brushes.Cornsilk, BorderBrush=Brushes.Sienna, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(12), Padding=new Thickness(10,5,10,5), Visibility=Visibility.Collapsed };
-        scene.Children.Add(card); Canvas.SetTop(card,176);
+        card.SetResourceReference(UIElement.OpacityProperty,"DesktopBubbleOpacity");scene.Children.Add(card); Canvas.SetTop(card,176);
         Action refresh=delegate {
             DateTime now=DateTime.Now, midnight=now.Date, end=ShiftDate(now)+startTime+Span(startTime,endTime);
             double seconds=Worked(midnight.AddDays(-1),midnight,now)+Worked(midnight,midnight,now);
@@ -89,15 +89,16 @@ partial class CatApp {
         Float(scene,badge,Math.Max(2,178-badge.DesiredSize.Width),interval);
     }
     static void Float(Canvas scene, FrameworkElement bubble, double left, TimeSpan interval) {
-        bubble.Tag="FloatingBubble"; Canvas.SetLeft(bubble,left); Canvas.SetTop(bubble,53); scene.Children.Add(bubble);
+        bubble.SetResourceReference(UIElement.OpacityProperty,"DesktopBubbleOpacity");
+        var layer=new Border{Child=bubble,Tag="FloatingBubble",IsHitTestVisible=false};Canvas.SetLeft(layer,left); Canvas.SetTop(layer,53); scene.Children.Add(layer);
         double ms=Math.Min(940,interval.TotalMilliseconds*.94);
         var scale = new ScaleTransform(.65,.65,18,32);
         bubble.RenderTransform = scale;
         var pop = new DoubleAnimation(.65,1,TimeSpan.FromMilliseconds(220)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut } };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty,pop); scale.BeginAnimation(ScaleTransform.ScaleYProperty,pop);
-        bubble.BeginAnimation(Canvas.TopProperty,new DoubleAnimation(53,5,TimeSpan.FromMilliseconds(ms)));
+        layer.BeginAnimation(Canvas.TopProperty,new DoubleAnimation(53,5,TimeSpan.FromMilliseconds(ms)));
         var fade = new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(ms*.34)) { BeginTime = TimeSpan.FromMilliseconds(ms*.66) };
-        fade.Completed += delegate { scene.Children.Remove(bubble); };
-        bubble.BeginAnimation(UIElement.OpacityProperty,fade);
+        fade.Completed += delegate { scene.Children.Remove(layer); };
+        layer.BeginAnimation(UIElement.OpacityProperty,fade);
     }
 }

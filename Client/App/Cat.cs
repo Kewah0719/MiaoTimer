@@ -11,8 +11,11 @@ using System.Windows.Threading;
 partial class CatApp {
     static readonly FontFamily CartoonFont = new FontFamily("Comic Sans MS, YouYuan, Microsoft YaHei UI");
     const string AccountKey = @"HKEY_CURRENT_USER\Software\MiaoTimer";
-    [STAThread] static void Main() {
+    [STAThread] static void Main(string[] args) {
+        if(args.Length==1 && args[0]=="--fm-player"){Environment.ExitCode=FmPlayer.Run();return;}
         var app = new Application();
+        var savedOpacity=Microsoft.Win32.Registry.GetValue(AccountKey,"BubbleOpacity",100);
+        app.Resources["DesktopBubbleOpacity"]=savedOpacity is int?Math.Max(0,Math.Min(100,(int)savedOpacity))/100.0:1.0;
         var savedTheme=Microsoft.Win32.Registry.GetValue(AccountKey,"InterfaceTheme",0);
         ApplyTheme(savedTheme is int?(int)savedTheme:0);
         using (var xml = Assembly.GetExecutingAssembly().GetManifestResourceStream("MenuTheme.xaml"))
@@ -42,12 +45,13 @@ partial class CatApp {
         new CatGames(window,chat,menu);
         // 暂停水族馆，待玩法调整后恢复入口。
         // new CatAquarium(window,cat,menu,AccountKey);
-        chat.ShakeStarting+=delegate {for(int i=scene.Children.Count-1;i>=0;i--){var element=scene.Children[i] as FrameworkElement;if(element!=null && object.Equals(element.Tag,"FloatingBubble"))scene.Children.RemoveAt(i);}};
+        Action clearFloating=delegate {for(int i=scene.Children.Count-1;i>=0;i--){var element=scene.Children[i] as FrameworkElement;if(element!=null && object.Equals(element.Tag,"FloatingBubble"))scene.Children.RemoveAt(i);}};
+        chat.ShakeStarting+=clearFloating;chat.NoteStarting+=clearFloating;
         var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
         var weather=new CatWeather(window,scene,AccountKey);
         var news=new CatNews(window,scene,AccountKey);
         AttachSummary(window,scene,cat,book,extras);
-        timer.Tick += delegate { if(!extras.Quiet && !chat.ShakeVisible && IsWorking(DateTime.Now)) Bubble(scene,timer.Interval); };
+        timer.Tick += delegate { if(!extras.Quiet && !chat.ShakeVisible && !chat.NoteVisible && IsWorking(DateTime.Now)) Bubble(scene,timer.Interval); };
         var memos=new MenuItem { Header="喵喵备忘" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
         var income = new MenuItem { Header = "喵喵设置" };
         income.Click += delegate { Settings(window,extras,timer,weather,news); };

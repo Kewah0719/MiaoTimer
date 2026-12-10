@@ -30,7 +30,7 @@ sealed class CatExtras {
         fill.Data=bones;fill.Stroke=Brushes.Teal;fill.StrokeThickness=2.5;fish.Children.Add(fill);
         Canvas.SetLeft(fish,112);Canvas.SetTop(fish,155);scene.Children.Add(fish);
         badge=new Border {Child=status,Padding=new Thickness(8,3,8,3),CornerRadius=new CornerRadius(9),Background=Brushes.LemonChiffon,Visibility=Visibility.Collapsed};
-        Canvas.SetLeft(badge,105);Canvas.SetTop(badge,43);scene.Children.Add(badge);
+        badge.SetResourceReference(UIElement.OpacityProperty,"DesktopBubbleOpacity");Canvas.SetLeft(badge,105);Canvas.SetTop(badge,43);scene.Children.Add(badge);
         Apply(Wardrobe.Load(key,Read("Coat",0),Read("Scarf",0)==1),Read("Dock",1)==1);
         focus.Header="喵喵专注";focus.ToolTip="开始 25 分钟专注";menu.Items.Add(focus);focus.Click+=delegate {if(studying)End(false);else {studying=true;until=DateTime.UtcNow.AddMinutes(25);study.Visibility=badge.Visibility=Visibility.Visible;Tick();}};
         pulse.Tick+=delegate {Tick();fish.ToolTip="下班进度："+progress(DateTime.Now).ToString("P0");};

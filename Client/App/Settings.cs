@@ -89,7 +89,7 @@ partial class CatApp {
         tabs.Items.Add(new TabItem { Header="工作时间", Content=schedule, Background=mint, Foreground=ink, Padding=new Thickness(14,6,14,6) });
         var dress=new StackPanel(); var behavior=new StackPanel();
         tabs.Items.Add(new TabItem { Header="喵咪装扮",Content=dress,Background=peach,Foreground=ink,Padding=new Thickness(14,6,14,6) });
-        tabs.Items.Add(new TabItem { Header="桌面行为",Content=behavior,Background=mint,Foreground=ink,Padding=new Thickness(14,6,14,6) });
+        tabs.Items.Add(new TabItem { Header="桌面行为",Content=new ScrollViewer{Content=behavior,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=mint,Foreground=ink,Padding=new Thickness(14,6,14,6) });
         var outfit=Wardrobe.Editor(dress,extras.Outfit,dialog);
         var sky=new StackPanel();var weatherTab=new TabItem{Header="天气与新闻",Content=new ScrollViewer{Content=sky,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=peach,Padding=new Thickness(8,6,8,6)};tabs.Items.Add(weatherTab);
         var skyOn=new CheckBox{Content="显示天气气泡",IsChecked=weather.Enabled};sky.Children.Add(skyOn);
@@ -99,6 +99,10 @@ partial class CatApp {
         var newsOn=new CheckBox{Content="显示新闻快讯（每 10 秒轮播）",IsChecked=news.Enabled,Margin=new Thickness(0,8,0,0)};sky.Children.Add(newsOn);
         var timeBubble=new CheckBox {Content="显示计时气泡",IsChecked=showTime}; behavior.Children.Add(timeBubble);
         var incomeBubble=new CheckBox {Content="显示收入气泡",IsChecked=showIncome,Margin=new Thickness(0,6,0,0)}; behavior.Children.Add(incomeBubble);
+        var opacity=new Slider{Minimum=0,Maximum=100,TickFrequency=1,IsSnapToTickEnabled=true,Value=(double)Application.Current.Resources["DesktopBubbleOpacity"]*100};
+        var opacityLabel=new TextBlock{Margin=new Thickness(0,8,0,3)};behavior.Children.Add(opacityLabel);behavior.Children.Add(opacity);
+        Action opacityPreview=delegate{opacityLabel.Text="气泡不透明度："+Math.Round(opacity.Value)+"%";Application.Current.Resources["DesktopBubbleOpacity"]=opacity.Value/100.0;};opacityPreview();opacity.ValueChanged+=delegate{opacityPreview();};
+        System.Windows.Automation.AutomationProperties.SetName(opacity,"桌面气泡不透明度");
         behavior.Children.Add(new TextBlock {Text="气泡间隔",Margin=new Thickness(0,12,0,3)});
         var interval=new ComboBox(); foreach(int ms in BubbleMs)interval.Items.Add((ms/1000.0)+" 秒"); interval.SelectedIndex=Array.IndexOf(BubbleMs,(int)timer.Interval.TotalMilliseconds); behavior.Children.Add(interval);
         var dock=new CheckBox {Content="拖到屏幕边缘时自动收纳",IsChecked=extras.Dock,Margin=new Thickness(0,14,0,0)}; behavior.Children.Add(dock);
@@ -138,6 +142,7 @@ partial class CatApp {
             string prov=province.Text.Trim(),town=city.Text.Trim();bool showWeather=skyOn.IsChecked==true;if(showWeather&&(prov.Length==0||town.Length==0)){tabs.SelectedItem=weatherTab;MessageBox.Show(dialog,"请填写省份和城市。");return;}
             try { Microsoft.Win32.Registry.SetValue(AccountKey,"Income",string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}|{1}|{2}|{3}",p,d,h,end.ToString(@"hh\:mm")));
                 Microsoft.Win32.Registry.SetValue(AccountKey,"InterfaceTheme",themes.SelectedIndex);
+                Microsoft.Win32.Registry.SetValue(AccountKey,"BubbleOpacity",(int)Math.Round(opacity.Value));
                 Microsoft.Win32.Registry.SetValue(AccountKey,"Wardrobe1",string.Join(",",outfit));Microsoft.Win32.Registry.SetValue(AccountKey,"Dock",dock.IsChecked==true?1:0);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherEnabled",showWeather?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherProvince",prov);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherCity",town);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherAutoCity",autoCity.IsChecked==true?1:0);

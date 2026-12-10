@@ -43,4 +43,9 @@
       </ControlTemplate>
     </Setter.Value></Setter>
   </Style>
+  <ControlTemplate x:Key="ThoughtBubble" TargetType="Button">
+    <StackPanel><Grid MinWidth="100" MinHeight="39"><Path Stretch="Fill" Fill="{DynamicResource ThemeSurface}" Stroke="#714A42" StrokeThickness="1.5" Data="M 12,13 C 10,4 24,0 33,6 C 40,-1 53,0 60,5 C 70,-1 84,3 85,9 C 98,7 104,20 96,25 C 104,34 87,43 78,38 C 70,44 57,41 52,39 C 43,44 29,42 25,38 C 12,44 0,36 5,29 C -4,23 2,14 12,13 Z"/><ContentPresenter Margin="20,9" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+      <StackPanel HorizontalAlignment="Center"><Ellipse Width="10" Height="7" Margin="10,0,0,0" Fill="{DynamicResource ThemeSurface}" Stroke="#714A42"/><Ellipse Width="5" Height="4" Margin="0,1,0,0" Fill="{DynamicResource ThemeSurface}" Stroke="#714A42"/></StackPanel>
+    </StackPanel>
+  </ControlTemplate>
 </ResourceDictionary>
