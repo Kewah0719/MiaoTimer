@@ -82,7 +82,8 @@ partial class CatApp {
         heading.Children.Add(new TextBlock { Text="秒秒喵 · 设置", FontSize=21, FontWeight=FontWeights.Bold, Margin=new Thickness(10,0,0,0), VerticalAlignment=VerticalAlignment.Center });
         bar.Children.Add(heading);
         var panel=new StackPanel { Margin=new Thickness(16,0,16,16) }; frame.Children.Add(panel);
-        var tabs=new TabControl { Margin=new Thickness(0,12,0,0), Padding=new Thickness(12), Background=Brushes.Ivory, BorderBrush=ink, BorderThickness=new Thickness(2), Height=285 };
+        var tabs=new TabControl { Margin=new Thickness(0,12,0,0), Padding=new Thickness(12), BorderBrush=ink, BorderThickness=new Thickness(2), Height=285 };
+        tabs.SetResourceReference(Control.BackgroundProperty,"ThemeSurface");
         panel.Children.Add(tabs);
         var money=new StackPanel(); var schedule=new StackPanel();
         tabs.Items.Add(new TabItem { Header="金币收入", Content=money, Background=peach, Foreground=ink, Padding=new Thickness(14,6,14,6) });
