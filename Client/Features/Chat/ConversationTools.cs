@@ -93,8 +93,8 @@ sealed partial class CatChat {
             var handle=new System.Windows.Interop.WindowInteropHelper(w).Handle;var screen=System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;var transform=PresentationSource.FromVisual(w).CompositionTarget.TransformFromDevice;
             var left=transform.Transform(new Point(screen.Left,screen.Top)).X;var end=transform.Transform(new Point(screen.Right,screen.Top)).X;
             if(w.Left+w.ActualWidth+drawer.Width>end)w.Left=Math.Max(left,end-w.ActualWidth-drawer.Width);
-            align(null,EventArgs.Empty);w.LocationChanged+=align;
-            drawer.Closed+=delegate{w.LocationChanged-=align;((ContentControl)drawer.FindName("Body")).Content=null;drawer=null;};drawer.Show();render();query.Focus();
+            SizeChangedEventHandler resized=delegate{align(null,EventArgs.Empty);};align(null,EventArgs.Empty);w.LocationChanged+=align;w.SizeChanged+=resized;
+            drawer.Closed+=delegate{w.LocationChanged-=align;w.SizeChanged-=resized;((ContentControl)drawer.FindName("Body")).Content=null;drawer=null;};drawer.Show();render();query.Focus();
         };
         tools.IsVisibleChanged+=delegate{if(!tools.IsVisible&&drawer!=null)drawer.Close();};
     }
