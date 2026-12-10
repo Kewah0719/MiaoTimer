@@ -17,7 +17,7 @@ sealed partial class CatChat {
     Button mentionButton,shakeButton;
     string Peer(Msg m){return m.dst.StartsWith("#")||m.src==me?m.dst:m.src;}
     bool MentionsMe(Msg m){return m.kind=="send"&&m.dst.StartsWith("#")&&Regex.IsMatch(m.body,@"(?<![\w@-])@"+Regex.Escape(me)+@"(?![\w-])");}
-    bool Alerts(string peer){return !muted.Contains(peer)||mentioned.Contains(peer);}
+    bool Alerts(string peer){return !focusMode&&(!muted.Contains(peer)||mentioned.Contains(peer));}
     void RestoreRecent(){pins.Clear();pins.UnionWith(Registry.GetValue(ServerKey,MuteKey()+"-pins",null) as string[]??new string[0]);}
     void ClearRecent(){recent.Clear();roster=new Friend[0];pins.Clear();unseen.Clear();mentioned.Clear();}
     void AddRecentMenu(ContextMenu menu){var pin=new MenuItem();menu.Items.Insert(0,pin);menu.Opened+=delegate{pin.IsEnabled=Selected()!=null;pin.Header=pins.Contains(Selected())?"取消置顶":"置顶会话";};pin.Click+=delegate{var p=Selected();if(p==null)return;if(!pins.Remove(p))pins.Add(p);Registry.SetValue(ServerKey,MuteKey()+"-pins",pins.ToArray(),RegistryValueKind.MultiString);SortRecent();};}

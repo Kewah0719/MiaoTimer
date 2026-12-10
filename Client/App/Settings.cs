@@ -99,15 +99,17 @@ partial class CatApp {
         var province=Field(sky,"省份（自动定位失败时备用）",weather.Province);var city=Field(sky,"城市（自动定位失败时备用）",weather.City);
         sky.Children.Add(new TextBlock{Text="腾讯天气 · 每 10 分钟更新",Margin=new Thickness(0,8,0,0),Foreground=ink});
         var newsOn=new CheckBox{Content="显示新闻快讯（每 10 秒轮播）",IsChecked=news.Enabled,Margin=new Thickness(0,8,0,0)};sky.Children.Add(newsOn);
-        var timeBubble=new CheckBox {Content="显示计时气泡",IsChecked=showTime}; behavior.Children.Add(timeBubble);
-        var incomeBubble=new CheckBox {Content="显示收入气泡",IsChecked=showIncome,Margin=new Thickness(0,6,0,0)}; behavior.Children.Add(incomeBubble);
+        Action<string> section=delegate(string text){var headingBar=new Border{CornerRadius=new CornerRadius(7),Padding=new Thickness(8,3,8,3),Margin=new Thickness(0,6,4,5),Child=new TextBlock{Text=text,FontWeight=FontWeights.Bold}};headingBar.SetResourceReference(Border.BackgroundProperty,"ThemeHeader");behavior.Children.Add(headingBar);};
+        section("桌面气泡");var switches=new WrapPanel();behavior.Children.Add(switches);
+        var timeBubble=new CheckBox {Content="显示计时气泡",IsChecked=showTime,Margin=new Thickness(0,0,16,0)}; switches.Children.Add(timeBubble);
+        var incomeBubble=new CheckBox {Content="显示收入气泡",IsChecked=showIncome}; switches.Children.Add(incomeBubble);
         var opacity=new Slider{Minimum=0,Maximum=100,TickFrequency=1,IsSnapToTickEnabled=true,Value=(double)Application.Current.Resources["DesktopBubbleOpacity"]*100};
         var opacityLabel=new TextBlock{Margin=new Thickness(0,8,0,3)};behavior.Children.Add(opacityLabel);behavior.Children.Add(opacity);
         Action opacityPreview=delegate{opacityLabel.Text="气泡不透明度："+Math.Round(opacity.Value)+"%";Application.Current.Resources["DesktopBubbleOpacity"]=opacity.Value/100.0;};opacityPreview();opacity.ValueChanged+=delegate{opacityPreview();};
         System.Windows.Automation.AutomationProperties.SetName(opacity,"桌面气泡不透明度");
         behavior.Children.Add(new TextBlock {Text="气泡间隔",Margin=new Thickness(0,12,0,3)});
         var interval=new ComboBox(); foreach(int ms in BubbleMs)interval.Items.Add((ms/1000.0)+" 秒"); interval.SelectedIndex=Array.IndexOf(BubbleMs,(int)timer.Interval.TotalMilliseconds); behavior.Children.Add(interval);
-        var dock=new CheckBox {Content="拖到屏幕边缘时自动收纳",IsChecked=extras.Dock,Margin=new Thickness(0,14,0,0)}; behavior.Children.Add(dock);
+        section("外观与停靠");var dock=new CheckBox {Content="拖到屏幕边缘时自动收纳",IsChecked=extras.Dock}; behavior.Children.Add(dock);
         behavior.Children.Add(new TextBlock{Text="界面主题颜色",Margin=new Thickness(0,8,0,3)});
         var themes=new ComboBox{ToolTip="选择颜色后点击保存设置"};behavior.Children.Add(themes);
         for(int i=0;i<Themes.GetLength(0);i++){
@@ -116,6 +118,9 @@ partial class CatApp {
             choice.Children.Add(new TextBlock{Text=Themes[i,0]});themes.Items.Add(choice);
         }
         themes.SelectedIndex=currentTheme;
+        section("喵喵专注");var focusRow=new WrapPanel();behavior.Children.Add(focusRow);
+        focusRow.Children.Add(new TextBlock{Text="每次时长",VerticalAlignment=VerticalAlignment.Center});var focusMinutes=new TextBox{Text=extras.FocusMinutes.ToString(),Width=58,MaxLength=3,TextAlignment=TextAlignment.Center,Padding=new Thickness(4),Margin=new Thickness(8,0,5,0)};focusRow.Children.Add(focusMinutes);System.Windows.Automation.AutomationProperties.SetName(focusMinutes,"专注时长（分钟）");focusRow.Children.Add(new TextBlock{Text="分钟",VerticalAlignment=VerticalAlignment.Center});
+        behavior.Children.Add(new TextBlock{Text="可设 1–180 分钟，保存后从下次专注开始生效。",FontSize=12,Foreground=Brushes.DimGray,Margin=new Thickness(0,4,0,2)});
         money.Children.Add(new TextBlock { Text="每赚 1 元，小喵就记下 1 枚金币。", Foreground=ink });
         var salary=Field(money,"月工资（元）",pay==0 ? "" : pay.ToString());
         var workdays=Field(schedule,"每月上班天数",days.ToString());
@@ -141,9 +146,11 @@ partial class CatApp {
             TimeSpan start,end,rest;int minutes;
             if(!Clock(begin.Text,out start)||!Clock(finish.Text,out end)||!Clock(lunch.Text,out rest)||!int.TryParse(duration.Text,out minutes)||!NetHours(start,end,rest,minutes,out h)){tabs.SelectedIndex=1;MessageBox.Show(dialog,"时间格式为 HH:mm。午休时长须为非负整数，午休须在班次内且不能占满整个班次。");return;}
             int ms=BubbleMs[interval.SelectedIndex];
+            int minutesFocus;if(!int.TryParse(focusMinutes.Text.Trim(),out minutesFocus)||minutesFocus<1||minutesFocus>180){tabs.SelectedIndex=3;focusMinutes.Focus();MessageBox.Show(dialog,"专注时长请输入 1–180 之间的整数。");return;}
             string prov=province.Text.Trim(),town=city.Text.Trim();bool showWeather=skyOn.IsChecked==true;if(showWeather&&(prov.Length==0||town.Length==0)){tabs.SelectedItem=weatherTab;MessageBox.Show(dialog,"请填写省份和城市。");return;}
             try { Microsoft.Win32.Registry.SetValue(AccountKey,"Income",string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}|{1}|{2}|{3}",p,d,h,end.ToString(@"hh\:mm")));
                 Microsoft.Win32.Registry.SetValue(AccountKey,"InterfaceTheme",themes.SelectedIndex);
+                Microsoft.Win32.Registry.SetValue(AccountKey,"FocusMinutes",minutesFocus);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"BubbleOpacity",(int)Math.Round(opacity.Value));
                 Microsoft.Win32.Registry.SetValue(AccountKey,"Wardrobe1",string.Join(",",outfit));Microsoft.Win32.Registry.SetValue(AccountKey,"Dock",dock.IsChecked==true?1:0);
                 Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherEnabled",showWeather?1:0);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherProvince",prov);Microsoft.Win32.Registry.SetValue(AccountKey,"WeatherCity",town);
@@ -154,6 +161,7 @@ partial class CatApp {
             catch (UnauthorizedAccessException) { MessageBox.Show(dialog,"无法保存到当前用户设置。"); return; }
             showTime=timeBubble.IsChecked==true; showIncome=incomeBubble.IsChecked==true;
             ApplyTheme(themes.SelectedIndex);
+            extras.SetFocusMinutes(minutesFocus);
             weather.Apply(showWeather,prov,town,autoCity.IsChecked==true);
             news.Apply(newsOn.IsChecked==true);
             extras.Apply(outfit,dock.IsChecked==true); timer.Interval=TimeSpan.FromMilliseconds(ms); timer.IsEnabled=showTime||showIncome;

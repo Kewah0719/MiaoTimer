@@ -1,9 +1,11 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="秒秒喵" Width="154" Height="160" WindowStyle="None" AllowsTransparency="True" Background="{x:Null}" ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False">
   <Canvas Name="Scene">
-    <Canvas Name="Cat" Canvas.Left="12" Canvas.Top="76" Width="124" Height="80" Cursor="Hand" ToolTip="拖动喵咪移动 · 右键设置">
+    <Canvas Name="Cat" Canvas.Left="12" Canvas.Top="76" Width="124" Height="80" Cursor="Hand">
+      <Canvas Name="PetPose" Width="124" Height="80">
       <Ellipse Canvas.Left="13" Canvas.Top="65" Width="102" Height="11" Fill="#35805241"/>
       <Path Data="M 98,55 C 127,56 115,29 108,40" Stroke="#714A42" StrokeThickness="13" StrokeEndLineCap="Round"/>
       <Path Name="Tail" Data="M 98,55 C 127,56 115,29 108,40" Stroke="#FFBE82" StrokeThickness="8" StrokeEndLineCap="Round"/>
+      <Path Name="AlertEars" Opacity="0" Data="M 15,27 Q 15,12 20,-3 Q 25,-5 40,18 Z M 74,18 Q 90,-5 95,-2 L 98,28 Z" Fill="{Binding Fill,ElementName=Coat}" Stroke="#714A42" StrokeThickness="2.5" StrokeLineJoin="Round"/>
       <Path Name="Coat" Data="M 14,36 Q 13,21 18,5 Q 21,-1 40,15 Q 56,10 73,15 Q 92,0 95,6 L 99,35 C 112,72 89,72 57,71 C 24,73 1,66 14,36 Z" Fill="#FFE0AA" Stroke="#714A42" StrokeThickness="3" StrokeLineJoin="Round"/>
       <Path Data="M 20,24 L 22,10 L 33,19 Z M 80,19 L 91,11 L 93,25 Z" Fill="#F6A29B"/>
       <Path Data="M 48,16 Q 50,30 54,15 M 58,15 Q 62,30 65,15" Fill="#EAA365"/>
@@ -16,6 +18,7 @@
       <Canvas Name="Study" Visibility="Collapsed" IsHitTestVisible="False">
         <Path Data="M 26,32 h 21 v 8 q -10,12 -21,0 Z M 66,32 h 21 v 8 q -10,12 -21,0 Z M 47,36 Q 56,32 66,36" Fill="#408ECECC" Stroke="#714A42" StrokeThickness="2.5"/>
         <Path Data="M 32,55 Q 44,52 57,59 Q 69,52 82,55 L 80,72 Q 68,70 57,76 Q 45,70 34,72 Z M 57,59 V 76" Fill="#ADE3CD" Stroke="#714A42" StrokeThickness="2"/>
+      </Canvas>
       </Canvas>
     </Canvas>
   </Canvas>

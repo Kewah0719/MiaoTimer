@@ -80,7 +80,7 @@ def action(c, op, d, token, ip):
         if op=='register':
             if not c.execute('INSERT OR IGNORE INTO users VALUES(?,?,?)',(name,salt,digest)).rowcount: raise Error('账号已存在。')
         elif not rec or not hmac.compare_digest(rec[1],digest): raise Error('账号或密码不正确。',403)
-        token=secrets.token_urlsafe(32); c.execute('DELETE FROM sessions WHERE expires<=?',(now,)); c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).digest(),name,now+7*86400,now)); return dict(token=token,name=name,profile=profile(c,name),baseline=c.execute('SELECT coalesce(max(id),0) FROM msgs WHERE dst=? OR dst IN (SELECT peer FROM members WHERE name=?)',(name,name)).fetchone()[0])
+        token=secrets.token_urlsafe(32); c.execute('DELETE FROM sessions WHERE expires<=?',(now,)); c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(hashlib.sha256(token.encode()).digest(),name,now+7*86400,now)); return dict(token=token,name=name,profile=profile(c,name),baseline=c.execute('SELECT coalesce(max(id),0) FROM msgs WHERE src=? OR dst=? OR dst IN (SELECT peer FROM members WHERE name=?)',(name,name,name)).fetchone()[0])
     c.execute('BEGIN IMMEDIATE'); rec=c.execute('SELECT name FROM sessions WHERE key=? AND expires>?',(key,now)).fetchone()
     if not rec: raise Error('登录已过期，请重新登录。',401)
     me=rec[0]; c.execute('UPDATE sessions SET seen=? WHERE key=?',(now,key))
@@ -103,6 +103,23 @@ def action(c, op, d, token, ip):
         nick=d.get('nick','').strip();bio=d.get('bio','').strip();avatar=d.get('avatar')
         if not 1<=len(nick)<=24 or len(bio)>80 or type(avatar)!=int or not 0<=avatar<6: raise Error('昵称需 1–24 字，签名最多 80 字，请选择有效头像。')
         c.execute('INSERT OR REPLACE INTO profiles VALUES(?,?,?,?)',(me,nick,bio,avatar));return dict(profile=profile(c,me))
+    visible="((m.src=? AND m.dst NOT LIKE '#%') OR m.dst=? OR m.dst IN (SELECT peer FROM members WHERE name=?))"
+    fields="m.id,m.src,m.dst,m.kind,CASE WHEN m.kind='image' THEN NULL ELSE m.body END,CAST(m.ts AS INTEGER),x.nonce,coalesce(x.reply_to,0)"
+    keys=('id','src','dst','kind','body','ts','nonce','reply_to')
+    if op=='history':
+        peer=d.get('peer','');limit=d.get('limit',25);before=d.get('before',2147483647);term=d.get('query','')
+        if not isinstance(peer,str) or type(limit)!=int or not 1<=limit<=50 or type(before)!=int or not isinstance(term,str) or len(term)>200: raise Error('无效的历史查询。')
+        if peer.startswith('#'):
+            if not c.execute('SELECT 1 FROM members WHERE peer=? AND name=?',(peer,me)).fetchone():raise Error('无权查看此群。',403)
+            scope='m.dst=?';args=[peer]
+        else:scope='((m.src=? AND m.dst=?) OR (m.src=? AND m.dst=?))';args=[peer,me,me,peer]
+        if term:
+            scope+=" AND (instr(lower(m.src),lower(?)) OR instr(lower(CASE m.kind WHEN 'image' THEN '[图片]' WHEN 'shake' THEN '[抖一抖]' ELSE m.body END),lower(?)))";args.extend((term,term))
+        rows=list(c.execute('SELECT '+fields+' FROM msgs m LEFT JOIN msg_meta x ON x.id=m.id WHERE '+scope+' AND m.id<? ORDER BY m.id DESC LIMIT ?',args+[before,limit+1]));return dict(messages=[dict(zip(keys,row)) for row in rows[:limit]],more=len(rows)>limit)
+    if op=='attachment':
+        row=c.execute("SELECT m.body FROM msgs m WHERE m.id=? AND m.kind='image' AND "+visible,(d.get('id'),me,me,me)).fetchone()
+        if not row:raise Error('图片不可用。',404)
+        return dict(image=row[0])
     if op=='sync':
         if 'presence' in d:
             state=d['presence']
@@ -120,12 +137,18 @@ def action(c, op, d, token, ip):
         if enabled:
             for peer,title,owner,notice in c.execute('SELECT peer,title,owner,notice FROM rooms JOIN members USING(peer) WHERE name=?',(me,)):
                 rooms.append(dict(name=peer,nick=title,owner=owner,bio=notice,members=[r[0] for r in c.execute('SELECT name FROM members WHERE peer=? ORDER BY name',(peer,))]))
-        rows=c.execute("SELECT m.id,m.src,m.dst,m.kind,m.body,CAST(m.ts AS INTEGER),x.nonce,coalesce(x.reply_to,0) FROM msgs m LEFT JOIN msg_meta x ON x.id=m.id WHERE ((m.src=? AND m.dst NOT LIKE '#%') OR m.dst=? OR (? AND m.dst IN (SELECT peer FROM members WHERE name=?))) AND m.id>? ORDER BY m.id LIMIT 250",(me,me,enabled,me,int(d.get('after',0))))
+        after=int(d.get('after',0));previews=[];compact=d.get('compact') is True
+        if compact and d.get('bootstrap') is True:
+            for person in friends+rooms:
+                peer=person['name'];scope,args=('m.dst=?',(peer,)) if peer.startswith('#') else ('((m.src=? AND m.dst=?) OR (m.src=? AND m.dst=?))',(me,peer,peer,me))
+                row=c.execute('SELECT '+fields+' FROM msgs m LEFT JOIN msg_meta x ON x.id=m.id WHERE '+scope+' ORDER BY m.id DESC LIMIT 1',args).fetchone()
+                if row:previews.append(dict(zip(keys,row)))
+        rows=c.execute('SELECT '+(fields if compact else fields.replace("CASE WHEN m.kind='image' THEN NULL ELSE m.body END","m.body"))+" FROM msgs m LEFT JOIN msg_meta x ON x.id=m.id WHERE ((m.src=? AND m.dst NOT LIKE '#%') OR m.dst=? OR (? AND m.dst IN (SELECT peer FROM members WHERE name=?))) AND m.id>? ORDER BY m.id LIMIT 250",(me,me,enabled,me,after))
         messages=[]; total=0
         for r in rows:
-            if messages and total+len(r[4])>2000000: break
-            messages.append(dict(zip(('id','src','dst','kind','body','ts','nonce','reply_to'),r))); total+=len(r[4])
-        return dict(game=latest_game(c,me,now),profile=profile(c,me),friends=friends,rooms=rooms,requests=requests,pending=pending,messages=messages)
+            if messages and total+len(r[4] or '')>2000000: break
+            messages.append(dict(zip(keys,r))); total+=len(r[4] or '')
+        return dict(game=latest_game(c,me,now),profile=profile(c,me),friends=friends,rooms=rooms,requests=requests,pending=pending,messages=messages,previews=previews,baseline=c.execute('SELECT coalesce(max(m.id),0) FROM msgs m WHERE '+visible,(me,me,me)).fetchone()[0] if compact and after==2147483647 else 0)
     peer=d.get('peer','').strip(); a,b=sorted((me,peer)); link=c.execute('SELECT creator,accepted FROM links WHERE a=? AND b=?',(a,b)).fetchone()
     if op=='request':
         if peer==me or not c.execute('SELECT 1 FROM users WHERE name=?',(peer,)).fetchone(): raise Error('请选择存在的其他账号。')

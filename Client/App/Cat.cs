@@ -51,7 +51,7 @@ partial class CatApp {
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(savedMs is int && Array.IndexOf(BubbleMs,(int)savedMs)>=0?(int)savedMs:1000) };
         var menu = new ContextMenu { FontFamily=CartoonFont };
         var chat=new CatChat(window,cat,menu);
-        new CatMusic(window,menu);
+        var radio=new CatMusic(window,menu);
         new CatNovels(window,menu);
         new CatGames(window,chat,menu);
         // 暂停水族馆，待玩法调整后恢复入口。
@@ -62,7 +62,11 @@ partial class CatApp {
         var news=new CatNews(window,scene,menu,AccountKey);
         var memos=new MenuItem { Header="喵喵备忘" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
         var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
+        radio.PlaybackChanged+=extras.RadioPlaying;chat.MessageArrived+=extras.PrickEars;
         AttachSummary(window,scene,cat,book,extras);
+        // Group the persistent desktop cards without changing their individual visibility settings.
+        var cards=new Canvas();foreach(var card in System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<Border>(scene.Children))){scene.Children.Remove(card);cards.Children.Add(card);}scene.Children.Add(cards);
+        extras.FocusChanged+=delegate(bool active){cards.Visibility=active?Visibility.Collapsed:Visibility.Visible;if(active)clearFloating();chat.SetFocusMode(active);};
         timer.Tick += delegate { if(!extras.Quiet && !chat.ShakeVisible && !chat.NoteVisible && IsWorking(DateTime.Now)) Bubble(scene,timer.Interval); };
         var income = new MenuItem { Header = "喵喵设置" };
         income.Click += delegate { Settings(window,extras,timer,weather,news); };

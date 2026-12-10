@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 
 sealed class CatMusic {
+    public event Action<bool> PlaybackChanged;
     class Directory { public Channel[] channels {get;set;} }
     class Channel { public string title {get;set;} public string genre {get;set;} public Source[] playlists {get;set;} public string direct {get;set;} public override string ToString(){return string.IsNullOrEmpty(genre)?title:title+"  ·  "+genre;} }
     static readonly Channel[] DomesticChannels={
@@ -35,7 +36,7 @@ sealed class CatMusic {
         ((Button)window.FindName("Listen")).Click+=async delegate{await Play();};((Button)window.FindName("Stop")).Click+=delegate{Stop();status.Text="已停止";};((Button)window.FindName("Refresh")).Click+=async delegate{await Load();};
         window.Closed+=delegate{Stop();window=null;};window.Loaded+=async delegate{await Load();};window.Show();}
     void Stop(){generation++;ReleasePlayer();}
-    void ReleasePlayer(){if(deadline!=null){deadline.Stop();deadline=null;}var old=player;player=null;if(old==null)return;try{if(!old.HasExited)old.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}finally{old.Dispose();}}
+    void ReleasePlayer(){if(deadline!=null){deadline.Stop();deadline=null;}var old=player;player=null;if(old==null)return;if(PlaybackChanged!=null)PlaybackChanged(false);try{if(!old.HasExited)old.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}finally{old.Dispose();}}
     bool domestic;
     async Task Load(){Stop();int id=generation;stations.ItemsSource=null;status.Text="正在获取频道…";try{
         var channels=DomesticChannels;
@@ -49,7 +50,7 @@ sealed class CatMusic {
         if(id!=generation)return;if(index>=streams.Length){status.Text="频道暂时无法播放，请换台或重试。";return;}
         var next=new Process{StartInfo=new ProcessStartInfo(typeof(CatMusic).Assembly.Location,"--fm-player"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true},EnableRaisingEvents=true};player=next;
         Action retry=delegate{if(player!=next||id!=generation)return;ReleasePlayer();owner.Dispatcher.BeginInvoke(new Action(delegate{Tune(streams,index+1,id,title);}));};
-        next.OutputDataReceived+=(s,e)=>{if(e.Data=="opened")owner.Dispatcher.BeginInvoke(new Action(delegate{if(player==next){deadline.Stop();status.Text="正在播放 · "+title;}}));};
+        next.OutputDataReceived+=(s,e)=>{if(e.Data=="opened")owner.Dispatcher.BeginInvoke(new Action(delegate{if(player==next){deadline.Stop();status.Text="正在播放 · "+title;if(PlaybackChanged!=null)PlaybackChanged(true);}}));};
         next.Exited+=delegate{owner.Dispatcher.BeginInvoke(new Action(delegate{if(player!=next)return;if(next.ExitCode==0){Stop();status.Text="直播已结束";}else retry();}));};
         try{next.Start();next.BeginOutputReadLine();next.StandardInput.AutoFlush=true;next.StandardInput.WriteLine(new Uri(streams[index]).AbsoluteUri);next.StandardInput.WriteLine(volume.Value.ToString(CultureInfo.InvariantCulture));
             deadline=new DispatcherTimer{Interval=TimeSpan.FromSeconds(15)};deadline.Tick+=delegate{retry();};deadline.Start();
