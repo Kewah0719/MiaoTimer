@@ -58,12 +58,12 @@ partial class CatApp {
         // new CatAquarium(window,cat,menu,AccountKey);
         Action clearFloating=delegate {for(int i=scene.Children.Count-1;i>=0;i--){var element=scene.Children[i] as FrameworkElement;if(element!=null && object.Equals(element.Tag,"FloatingBubble"))scene.Children.RemoveAt(i);}};
         chat.ShakeStarting+=clearFloating;chat.NoteStarting+=clearFloating;
-        var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
         var weather=new CatWeather(window,scene,AccountKey);
-        var news=new CatNews(window,scene,AccountKey);
+        var news=new CatNews(window,scene,menu,AccountKey);
+        var memos=new MenuItem { Header="喵喵备忘" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
+        var extras=new CatExtras(window,scene,cat,menu,AccountKey,WorkProgress);
         AttachSummary(window,scene,cat,book,extras);
         timer.Tick += delegate { if(!extras.Quiet && !chat.ShakeVisible && !chat.NoteVisible && IsWorking(DateTime.Now)) Bubble(scene,timer.Interval); };
-        var memos=new MenuItem { Header="喵喵备忘" }; memos.Click+=delegate { book.Open(); }; menu.Items.Add(memos);
         var income = new MenuItem { Header = "喵喵设置" };
         income.Click += delegate { Settings(window,extras,timer,weather,news); };
         menu.Items.Add(income);

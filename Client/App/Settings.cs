@@ -23,6 +23,7 @@ partial class CatApp {
         currentTheme=index>=0 && index<Themes.GetLength(0)?index:0;
         var r=Application.Current.Resources;
         r["ThemeSurface"]=ThemeBrush(currentTheme,1);r["ThemeHeader"]=ThemeBrush(currentTheme,2);r["ThemeAccent"]=ThemeBrush(currentTheme,3);
+        r["ThemeBubbleInk"]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(new[]{"#654439","#244D40","#254866","#633748","#493861"}[currentTheme]));
     }
     static decimal pay, days = 22, hours = 8;
     static TimeSpan endTime = TimeSpan.FromHours(18);

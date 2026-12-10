@@ -29,7 +29,7 @@ partial class CatApp {
         var next=new TextBlock { MaxWidth=222, TextTrimming=TextTrimming.CharacterEllipsis, Margin=new Thickness(0,3,0,0), Foreground=Brushes.Teal, Cursor=Cursors.Hand };
         next.MouseLeftButtonUp+=delegate {book.OpenToday();}; stack.Children.Add(next);
         var card=new Border { Child=stack, Background=Brushes.Cornsilk, BorderBrush=Brushes.Sienna, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(12), Padding=new Thickness(10,5,10,5), Visibility=Visibility.Collapsed };
-        card.SetResourceReference(UIElement.OpacityProperty,"DesktopBubbleOpacity");scene.Children.Add(card); Canvas.SetTop(card,176);
+        card.SetResourceReference(Border.BackgroundProperty,"ThemeSurface");card.SetResourceReference(Border.BorderBrushProperty,"ThemeBubbleInk");card.SetResourceReference(UIElement.OpacityProperty,"DesktopBubbleOpacity");scene.Children.Add(card); Canvas.SetTop(card,176);
         Action refresh=delegate {
             DateTime now=DateTime.Now, midnight=now.Date, end=ShiftDate(now)+startTime+Span(startTime,endTime);
             double seconds=Worked(midnight.AddDays(-1),midnight,now)+Worked(midnight,midnight,now);
@@ -71,7 +71,8 @@ partial class CatApp {
         bubble.Children.Add(new System.Windows.Shapes.Path {
             Data = Geometry.Parse("M 14,2 H 45 Q 56,2 56,14 Q 56,26 45,26 H 24 L 15,33 L 16,26 H 14 Q 3,26 3,14 Q 3,2 14,2 Z"),
             Fill = new SolidColorBrush(Color.FromRgb(255,249,222)), Stroke = ink, StrokeThickness = 2.5,
-            StrokeLineJoin = PenLineJoin.Round });
+             StrokeLineJoin = PenLineJoin.Round });
+        var shape=(System.Windows.Shapes.Path)bubble.Children[0];shape.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"ThemeSurface");shape.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,"ThemeBubbleInk");
         var text = new TextBlock { Text = "-" + interval.TotalSeconds.ToString("0.#") + "s", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = ink, Width = 59, TextAlignment = TextAlignment.Center };
         Canvas.SetTop(text, 2); bubble.Children.Add(text);
         Float(scene,bubble,184,interval);
@@ -86,6 +87,7 @@ partial class CatApp {
         row.Children.Add(coin);
         var badge=new Border { Child=row, Background=Brushes.LemonChiffon, BorderBrush=ink, BorderThickness=new Thickness(2), CornerRadius=new CornerRadius(13), Padding=new Thickness(5,2,6,2), IsHitTestVisible=false };
         badge.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+        badge.SetResourceReference(Border.BackgroundProperty,"ThemeHeader");badge.SetResourceReference(Border.BorderBrushProperty,"ThemeBubbleInk");
         Float(scene,badge,Math.Max(2,178-badge.DesiredSize.Width),interval);
     }
     static void Float(Canvas scene, FrameworkElement bubble, double left, TimeSpan interval) {
