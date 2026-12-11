@@ -22,6 +22,7 @@ partial class CatApp {
         };check.Tick+=delegate{restore();};pet.Loaded+=delegate{restore();check.Start();};pet.Closed+=delegate{check.Stop();};
     }
     [STAThread] static void Main(string[] args) {
+        if(args.Length>0&&args[0]=="--apply-update"){Environment.ExitCode=ClientUpdate.Apply(args);return;}
         if(args.Length==1 && args[0]=="--fm-player"){Environment.ExitCode=FmPlayer.Run();return;}
         var app = new Application();
         var savedOpacity=Microsoft.Win32.Registry.GetValue(AccountKey,"BubbleOpacity",100);
@@ -71,6 +72,7 @@ partial class CatApp {
         var income = new MenuItem { Header = "喵喵设置" };
         income.Click += delegate { Settings(window,extras,timer,weather,news); };
         menu.Items.Add(income);
+        new ClientUpdate(window,menu);
         var exit = new MenuItem { Header = "退出喵喵" };
         exit.Click += delegate { window.Close(); };
         menu.Items.Add(exit);
