@@ -9,6 +9,7 @@ def init(path):
         c.executescript('''PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,salt BLOB,hash BLOB);
         CREATE TABLE IF NOT EXISTS profiles(name TEXT PRIMARY KEY,nick TEXT,bio TEXT,avatar INTEGER);
+        CREATE TABLE IF NOT EXISTS portraits(name TEXT PRIMARY KEY,revision TEXT NOT NULL,picture TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions(key BLOB PRIMARY KEY,name TEXT,expires INT,seen INT);
         CREATE TABLE IF NOT EXISTS presence(key BLOB PRIMARY KEY,state TEXT NOT NULL);
         CREATE TRIGGER IF NOT EXISTS clear_presence AFTER DELETE ON sessions BEGIN DELETE FROM presence WHERE key=OLD.key; END;
@@ -27,9 +28,13 @@ def init(path):
 class Error(Exception):
     def __init__(self,msg,status=400): super().__init__(msg); self.status=status
 
-def profile(c,name):
+def profile(c,name,include_photo=True):
     row=c.execute('SELECT nick,bio,avatar FROM profiles WHERE name=?',(name,)).fetchone() or (name,'',0)
-    return dict(zip(('nick','bio','avatar'),row))
+    result=dict(zip(('nick','bio','avatar'),row)); pic=c.execute('SELECT revision'+(',picture' if include_photo else '')+' FROM portraits WHERE name=?',(name,)).fetchone()
+    if pic:
+        result['revision']=pic[0]
+        if include_photo: result['photo']=pic[1]
+    return result
 
 def latest_game(c,me,now):
     c.execute("UPDATE gomoku SET state='expired',rev=rev+1 WHERE state='invite' AND created<? AND (black=? OR white=?)",(now-300,me,me))
@@ -99,9 +104,17 @@ def action(c, op, d, token, ip):
                 if not c.execute('SELECT 1 FROM links WHERE a=? AND b=? AND accepted=1',sorted((me,other))).fetchone(): raise Error('只能邀请自己的好友。',403)
             peer='#'+secrets.token_hex(12);c.execute('INSERT INTO rooms VALUES(?,?,?,?)',(peer,title,me,notice));c.executemany('INSERT INTO members VALUES(?,?)',[(x,peer) for x in [me]+invited])
         return dict(name=peer)
-    if op=='profile':
+    if op in ('profile','profile_photo'):
         nick=d.get('nick','').strip();bio=d.get('bio','').strip();avatar=d.get('avatar')
         if not 1<=len(nick)<=24 or len(bio)>80 or type(avatar)!=int or not 0<=avatar<6: raise Error('昵称需 1–24 字，签名最多 80 字，请选择有效头像。')
+        if op=='profile_photo':
+            picture=d.get('photo')
+            if picture=='': c.execute('DELETE FROM portraits WHERE name=?',(me,))
+            elif picture is not None:
+                if not isinstance(picture,str) or len(picture)>90000: raise Error('头像过大。')
+                raw=base64.b64decode(picture,validate=True)
+                if not (raw.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') and raw[16:24]==struct.pack('>II',96,96) and raw.endswith(b'\x00\x00\x00\x00IEND\xaeB`\x82')):raise Error('头像必须为 96×96 PNG。')
+                c.execute('INSERT OR REPLACE INTO portraits VALUES(?,?,?)',(me,hashlib.sha256(raw).hexdigest(),picture))
         c.execute('INSERT OR REPLACE INTO profiles VALUES(?,?,?,?)',(me,nick,bio,avatar));return dict(profile=profile(c,me))
     visible="((m.src=? AND m.dst NOT LIKE '#%') OR m.dst=? OR m.dst IN (SELECT peer FROM members WHERE name=?))"
     fields="m.id,m.src,m.dst,m.kind,CASE WHEN m.kind='image' THEN NULL ELSE m.body END,CAST(m.ts AS INTEGER),x.nonce,coalesce(x.reply_to,0)"
@@ -125,13 +138,16 @@ def action(c, op, d, token, ip):
             state=d['presence']
             if state not in ('online','busy','away'): raise Error('状态无效。')
             c.execute('INSERT OR REPLACE INTO presence VALUES(?,?)',(key,state))
-        friends=[]; requests=[]; pending=[]
+        friends=[]; requests=[]; pending=[];known=d.get('known_portraits');photo_budget=8
         for a,b,creator,accepted in c.execute('SELECT * FROM links WHERE a=? OR b=?',(me,me)):
             other=b if a==me else a
             if accepted:
                 states={r[0] for r in c.execute("SELECT coalesce(p.state,'online') FROM sessions s LEFT JOIN presence p USING(key) WHERE s.name=? AND s.seen>? AND s.expires>?",(other,now-25,now))}
                 state=next((s for s in ('busy','online','away') if s in states),'offline')
-                friends.append(dict(name=other,online=bool(states),status=state,**profile(c,other)))
+                prof=profile(c,other,False)
+                if photo_budget and isinstance(known,dict) and prof.get('revision') and known.get(other)!=prof['revision']:
+                    prof=profile(c,other);photo_budget-=1
+                friends.append(dict(name=other,online=bool(states),status=state,**prof))
             else: (pending if creator==me else requests).append(other)
         rooms=[]; enabled=d.get('rooms') is True
         if enabled:
@@ -148,7 +164,7 @@ def action(c, op, d, token, ip):
         for r in rows:
             if messages and total+len(r[4] or '')>2000000: break
             messages.append(dict(zip(keys,r))); total+=len(r[4] or '')
-        return dict(game=latest_game(c,me,now),profile=profile(c,me),friends=friends,rooms=rooms,requests=requests,pending=pending,messages=messages,previews=previews,baseline=c.execute('SELECT coalesce(max(m.id),0) FROM msgs m WHERE '+visible,(me,me,me)).fetchone()[0] if compact and after==2147483647 else 0)
+        return dict(game=latest_game(c,me,now),profile=profile(c,me,after==2147483647),friends=friends,rooms=rooms,requests=requests,pending=pending,messages=messages,previews=previews,baseline=c.execute('SELECT coalesce(max(m.id),0) FROM msgs m WHERE '+visible,(me,me,me)).fetchone()[0] if compact and after==2147483647 else 0)
     peer=d.get('peer','').strip(); a,b=sorted((me,peer)); link=c.execute('SELECT creator,accepted FROM links WHERE a=? AND b=?',(a,b)).fetchone()
     if op=='request':
         if peer==me or not c.execute('SELECT 1 FROM users WHERE name=?',(peer,)).fetchone(): raise Error('请选择存在的其他账号。')
@@ -188,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             size=int(self.headers.get('Content-Length',0)); self.connection.settimeout(8)
-            if not 0<size<=(1410000 if self.path=='/image' else 20000): raise Error('请求过大。',413)
+            if not 0<size<=(1410000 if self.path=='/image' else 96000 if self.path=='/profile_photo' else 200000 if self.path=='/sync' else 20000): raise Error('请求过大。',413)
             data=json.loads(self.rfile.read(size)); token=self.headers.get('Authorization','').removeprefix('Bearer ')
             with closing(sqlite3.connect(self.server.db,timeout=8)) as c, c: result=action(c,self.path.strip('/'),data,token,self.client_address[0]); status=200
         except Error as e: result={'error':str(e)}; status=e.status
