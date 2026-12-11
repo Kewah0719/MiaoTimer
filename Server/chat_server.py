@@ -36,6 +36,14 @@ def profile(c,name,include_photo=True):
         if include_photo: result['photo']=pic[1]
     return result
 
+def store_photo(c,name,picture):
+    if picture=='': c.execute('DELETE FROM portraits WHERE name=?',(name,))
+    elif picture is not None:
+        if not isinstance(picture,str) or len(picture)>90000: raise Error('头像过大。')
+        raw=base64.b64decode(picture,validate=True)
+        if not (raw.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') and raw[16:24]==struct.pack('>II',96,96) and raw.endswith(b'\x00\x00\x00\x00IEND\xaeB`\x82')):raise Error('头像必须为 96×96 PNG。')
+        c.execute('INSERT OR REPLACE INTO portraits VALUES(?,?,?)',(name,hashlib.sha256(raw).hexdigest(),picture))
+
 def latest_game(c,me,now):
     c.execute("UPDATE gomoku SET state='expired',rev=rev+1 WHERE state='invite' AND created<? AND (black=? OR white=?)",(now-300,me,me))
     row=c.execute('SELECT id,black,white,state,moves,rev FROM gomoku WHERE black=? OR white=? ORDER BY id DESC LIMIT 1',(me,me)).fetchone()
@@ -91,6 +99,15 @@ def action(c, op, d, token, ip):
     me=rec[0]; c.execute('UPDATE sessions SET seen=? WHERE key=?',(now,key))
     if op=='logout': c.execute('DELETE FROM sessions WHERE key=?',(key,)); return {}
     if op.startswith('game_'): return gomoku_action(c,op,d,me,now)
+    if op=='room_members':
+        peer=d.get('peer','')
+        if not c.execute('SELECT 1 FROM members WHERE peer=? AND name=?',(peer,me)).fetchone():raise Error('只有群成员可以查看成员资料。',403)
+        people=[]
+        for (name,) in c.execute('SELECT name FROM members WHERE peer=?',(peer,)):
+            link=c.execute('SELECT accepted,creator FROM links WHERE a=? AND b=?',sorted((me,name))).fetchone()
+            relation='self' if me==name else 'none' if not link else 'friend' if link[0] else 'pending' if link[1]==me else 'incoming'
+            people.append(dict(name=name,relation=relation,**profile(c,name)))
+        return dict(friends=people)
     if op in ('room_create','room_edit'):
         title=d.get('title','').strip(); notice=d.get('notice','').strip()
         if not 1<=len(title)<=32 or len(notice)>240: raise Error('群名需 1–32 字，群公告最多 240 字。')
@@ -103,18 +120,11 @@ def action(c, op, d, token, ip):
             for other in invited:
                 if not c.execute('SELECT 1 FROM links WHERE a=? AND b=? AND accepted=1',sorted((me,other))).fetchone(): raise Error('只能邀请自己的好友。',403)
             peer='#'+secrets.token_hex(12);c.execute('INSERT INTO rooms VALUES(?,?,?,?)',(peer,title,me,notice));c.executemany('INSERT INTO members VALUES(?,?)',[(x,peer) for x in [me]+invited])
-        return dict(name=peer)
+        store_photo(c,peer,d.get('photo'));return dict(name=peer)
     if op in ('profile','profile_photo'):
         nick=d.get('nick','').strip();bio=d.get('bio','').strip();avatar=d.get('avatar')
         if not 1<=len(nick)<=24 or len(bio)>80 or type(avatar)!=int or not 0<=avatar<6: raise Error('昵称需 1–24 字，签名最多 80 字，请选择有效头像。')
-        if op=='profile_photo':
-            picture=d.get('photo')
-            if picture=='': c.execute('DELETE FROM portraits WHERE name=?',(me,))
-            elif picture is not None:
-                if not isinstance(picture,str) or len(picture)>90000: raise Error('头像过大。')
-                raw=base64.b64decode(picture,validate=True)
-                if not (raw.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') and raw[16:24]==struct.pack('>II',96,96) and raw.endswith(b'\x00\x00\x00\x00IEND\xaeB`\x82')):raise Error('头像必须为 96×96 PNG。')
-                c.execute('INSERT OR REPLACE INTO portraits VALUES(?,?,?)',(me,hashlib.sha256(raw).hexdigest(),picture))
+        if op=='profile_photo': store_photo(c,me,d.get('photo'))
         c.execute('INSERT OR REPLACE INTO profiles VALUES(?,?,?,?)',(me,nick,bio,avatar));return dict(profile=profile(c,me))
     visible="((m.src=? AND m.dst NOT LIKE '#%') OR m.dst=? OR m.dst IN (SELECT peer FROM members WHERE name=?))"
     fields="m.id,m.src,m.dst,m.kind,CASE WHEN m.kind='image' THEN NULL ELSE m.body END,CAST(m.ts AS INTEGER),x.nonce,coalesce(x.reply_to,0)"
@@ -152,7 +162,13 @@ def action(c, op, d, token, ip):
         rooms=[]; enabled=d.get('rooms') is True
         if enabled:
             for peer,title,owner,notice in c.execute('SELECT peer,title,owner,notice FROM rooms JOIN members USING(peer) WHERE name=?',(me,)):
-                rooms.append(dict(name=peer,nick=title,owner=owner,bio=notice,members=[r[0] for r in c.execute('SELECT name FROM members WHERE peer=? ORDER BY name',(peer,))]))
+                names=dict(c.execute("SELECT m.name,coalesce(nullif(p.nick,''),m.name) FROM members m LEFT JOIN profiles p ON p.name=m.name WHERE peer=? ORDER BY m.name",(peer,)))
+                room=dict(name=peer,nick=title,owner=owner,bio=notice,members=list(names),memberNames=names)
+                rev=c.execute('SELECT revision FROM portraits WHERE name=?',(peer,)).fetchone()
+                if rev:
+                    room['revision']=rev[0]
+                    if photo_budget and isinstance(known,dict) and known.get(peer)!=rev[0]:room['photo']=c.execute('SELECT picture FROM portraits WHERE name=?',(peer,)).fetchone()[0];photo_budget-=1
+                rooms.append(room)
         after=int(d.get('after',0));previews=[];compact=d.get('compact') is True
         if compact and d.get('bootstrap') is True:
             for person in friends+rooms:
@@ -204,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             size=int(self.headers.get('Content-Length',0)); self.connection.settimeout(8)
-            if not 0<size<=(1410000 if self.path=='/image' else 96000 if self.path=='/profile_photo' else 200000 if self.path=='/sync' else 20000): raise Error('请求过大。',413)
+            if not 0<size<=(1410000 if self.path=='/image' else 96000 if self.path in ('/profile_photo','/room_create','/room_edit') else 200000 if self.path=='/sync' else 20000): raise Error('请求过大。',413)
             data=json.loads(self.rfile.read(size)); token=self.headers.get('Authorization','').removeprefix('Bearer ')
             with closing(sqlite3.connect(self.server.db,timeout=8)) as c, c: result=action(c,self.path.strip('/'),data,token,self.client_address[0]); status=200
         except Error as e: result={'error':str(e)}; status=e.status
