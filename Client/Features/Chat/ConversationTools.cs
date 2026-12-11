@@ -114,6 +114,8 @@ sealed partial class CatChat {
     void CloseNote(){if(noteTimer!=null)noteTimer.Stop();if(note!=null)note.IsOpen=false;note=null;}
     public event Action NoteStarting;
     public bool NoteVisible {get{return note!=null&&note.IsOpen;}}
-    void NotifyCat(Msg m){var peer=Peer(m);if((muted.Contains(peer)&&!MentionsMe(m))||!owner.IsVisible||(w.IsVisible&&w.WindowState!=WindowState.Minimized))return;CloseNote();var f=friends.Items.Cast<Friend>().FirstOrDefault(x=>x.name==peer);var open=new Button{Content=(f==null?peer:f.DisplayName)+(MentionsMe(m)?" · "+m.src+" @了你":m.kind=="image"?" 发来一张图片":" 发来一条消息"),FontFamily=owner.FontFamily,ToolTip="打开此会话",Cursor=Cursors.Hand};
+    string NoticeName(string id){var f=roster.FirstOrDefault(x=>x.name==id);return f==null?id:f.DisplayName;}
+    string SenderName(Msg m){var room=roster.FirstOrDefault(x=>x.name==m.dst&&x.memberNames!=null);string nick;return room!=null&&room.memberNames.TryGetValue(m.src,out nick)&&!string.IsNullOrWhiteSpace(nick)?nick:NoticeName(m.src);}
+    void NotifyCat(Msg m){var peer=Peer(m);if((muted.Contains(peer)&&!MentionsMe(m))||!owner.IsVisible||(w.IsVisible&&w.WindowState!=WindowState.Minimized))return;CloseNote();var open=new Button{Content=NoticeName(peer)+(MentionsMe(m)?" · "+SenderName(m)+" @了你":m.kind=="image"?" 发来一张图片":" 发来一条消息"),FontFamily=owner.FontFamily,ToolTip="打开此会话",Cursor=Cursors.Hand};
         open.Template=(ControlTemplate)Application.Current.FindResource("ThoughtBubble");open.SetResourceReference(UIElement.OpacityProperty,"DesktopBubbleOpacity");note=new Popup{PlacementTarget=cat,Placement=PlacementMode.Top,AllowsTransparency=true,Child=open};open.Click+=delegate{CloseNote();Open();jumpTo=peer;RefreshUnread();};if(NoteStarting!=null)NoteStarting();note.IsOpen=true;noteTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};noteTimer.Tick+=delegate{CloseNote();};noteTimer.Start();}
 }

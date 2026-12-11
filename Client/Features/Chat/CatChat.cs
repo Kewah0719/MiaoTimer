@@ -78,7 +78,7 @@ sealed partial class CatChat {
             jumpTo=null;friends.SelectedItem=peer;friends.ScrollIntoView(peer);SwitchPage(false);
         }
         if(w!=null && w.IsActive && w.WindowState!=WindowState.Minimized && conversations!=null && conversations.IsVisible && friends!=null && unread.Remove(Selected()))ReadConversation(Selected());
-        tray.Update(w,string.Join("、",unread.Where(id=>Alerts(id)).Select(id=>{var f=friends==null?null:friends.Items.Cast<Friend>().FirstOrDefault(x=>x.name==id);return f==null?id:f.DisplayName;})));
+        tray.Update(w,string.Join("、",unread.Where(id=>Alerts(id)).Select(NoticeName)));
         if(unread.Any(id=>Alerts(id)) && !unreadInk.HasAnimatedProperties){
             entry.Foreground=unreadInk;
             unreadInk.BeginAnimation(SolidColorBrush.ColorProperty,new ColorAnimation(Colors.ForestGreen,Color.FromRgb(122,200,141),TimeSpan.FromMilliseconds(650)){AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever});
@@ -298,7 +298,7 @@ sealed partial class CatChat {
         if(showingShake || shakeNames.Count==0 || !owner.IsVisible)return;
         showingShake=true;if(ShakeStarting!=null)ShakeStarting();var name=shakeNames.Dequeue();
         var motion=Jiggle();motion.IsAdditive=true;cat.BeginAnimation(Canvas.LeftProperty,motion);
-        var popup=new System.Windows.Controls.Primitives.Popup {PlacementTarget=cat,Placement=System.Windows.Controls.Primitives.PlacementMode.Top,AllowsTransparency=true,IsHitTestVisible=false,Child=new Border {CornerRadius=new CornerRadius(12),BorderBrush=Brushes.Sienna,BorderThickness=new Thickness(2),Background=Brushes.Cornsilk,Padding=new Thickness(9,5,9,5),Child=new TextBlock {Text=name+" 抖了你一下",FontFamily=owner.FontFamily,Foreground=Brushes.SaddleBrown,MaxWidth=225,TextWrapping=TextWrapping.Wrap}}};
+        var popup=new System.Windows.Controls.Primitives.Popup {PlacementTarget=cat,Placement=System.Windows.Controls.Primitives.PlacementMode.Top,AllowsTransparency=true,IsHitTestVisible=false,Child=new Border {CornerRadius=new CornerRadius(12),BorderBrush=Brushes.Sienna,BorderThickness=new Thickness(2),Background=Brushes.Cornsilk,Padding=new Thickness(9,5,9,5),Child=new TextBlock {Text=NoticeName(name)+" 抖了你一下",FontFamily=owner.FontFamily,Foreground=Brushes.SaddleBrown,MaxWidth=225,TextWrapping=TextWrapping.Wrap}}};
         ((FrameworkElement)popup.Child).SetResourceReference(UIElement.OpacityProperty,"DesktopBubbleOpacity");activeShake=popup;popup.IsOpen=true;var hold=shakeHold=new DispatcherTimer {Interval=TimeSpan.FromSeconds(3)};hold.Tick+=delegate{hold.Stop();popup.IsOpen=false;activeShake=null;showingShake=false;ShowCatShake();};hold.Start();
     }
     async Task Sync(){
