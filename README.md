@@ -9,7 +9,7 @@ Client/
   Features/
     Audio/     FM 与歌曲点播，共用播放器界面
     Chat/      聊天、登录和个人资料
-    Games/     游戏大厅与五子棋
+    Games/     游戏大厅、五子棋与围棋（同机双人）
     Memos/     备忘录与提醒
     Novels/    小说阅读
   Resources/   共享菜单主题、应用图标

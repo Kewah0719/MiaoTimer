@@ -1,0 +1,74 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Margin="16,12,16,14" TextElement.Foreground="{DynamicResource ThemeBubbleInk}">
+ <Grid.Resources>
+  <Style x:Key="PlayerCard" TargetType="Border">
+   <Setter Property="CornerRadius" Value="10"/>
+   <Setter Property="Padding" Value="10,6"/>
+   <Setter Property="Background" Value="{DynamicResource ThemeHeader}"/>
+  </Style>
+ </Grid.Resources>
+ <Grid.RowDefinitions>
+  <RowDefinition Height="Auto"/>
+  <RowDefinition Height="Auto"/>
+  <RowDefinition/>
+  <RowDefinition Height="Auto"/>
+  <RowDefinition Height="Auto"/>
+ </Grid.RowDefinitions>
+
+ <DockPanel Margin="0,0,0,8">
+  <Button Name="GoRules" DockPanel.Dock="Right" Content="规则" Padding="12,4" MinHeight="30" Margin="0"/>
+  <TextBlock Name="GoMode" Text="同机双人 · 9 路棋盘" VerticalAlignment="Center" FontSize="13"/>
+ </DockPanel>
+
+ <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,8">
+  <Border Name="GoBlackCard" Style="{StaticResource PlayerCard}" Margin="0,0,4,0">
+   <DockPanel>
+    <Ellipse DockPanel.Dock="Left" Width="15" Height="15" Fill="#292620" Stroke="#141210" Margin="0,0,8,0"/>
+    <TextBlock Name="GoBlackState" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0"/>
+    <StackPanel>
+     <TextBlock Text="黑棋" FontWeight="SemiBold"/>
+     <TextBlock Name="GoBlackInfo" FontSize="12"/>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Border Name="GoWhiteCard" Style="{StaticResource PlayerCard}" Margin="4,0,0,0">
+   <DockPanel>
+    <Ellipse DockPanel.Dock="Left" Width="15" Height="15" Fill="#FFFDF5" Stroke="#73634F" Margin="0,0,8,0"/>
+    <TextBlock Name="GoWhiteState" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0"/>
+    <StackPanel>
+     <TextBlock Text="白棋" FontWeight="SemiBold"/>
+     <TextBlock Name="GoWhiteInfo" FontSize="12"/>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+ </UniformGrid>
+
+ <Viewbox Grid.Row="2" Stretch="Uniform" StretchDirection="DownOnly">
+  <Border Name="GoBoardSurface" CornerRadius="14" BorderBrush="#89613C" BorderThickness="1">
+   <Border.Background>
+    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+     <GradientStop Color="#F6DEAE" Offset="0"/>
+     <GradientStop Color="#E7BE83" Offset="1"/>
+    </LinearGradientBrush>
+   </Border.Background>
+  </Border>
+ </Viewbox>
+
+ <StackPanel Grid.Row="3" Margin="2,8,2,8">
+  <TextBlock Name="GoHeadline" FontWeight="Bold" FontSize="15"/>
+  <TextBlock Name="GoFeedback" FontSize="12" MinHeight="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+ </StackPanel>
+
+ <Grid Grid.Row="4">
+  <Grid.ColumnDefinitions>
+   <ColumnDefinition/>
+   <ColumnDefinition/>
+   <ColumnDefinition/>
+  </Grid.ColumnDefinitions>
+  <Button Name="GoNewGame" Content="新对局…" ToolTip="开新局，可选择 9 / 13 / 19 路" MinHeight="34" Margin="0,0,4,0"/>
+  <Button Name="GoUndo" Grid.Column="1" Content="悔棋" MinHeight="34" Margin="4,0"/>
+  <Button Name="GoPass" Grid.Column="2" Content="停一手" ToolTip="跳过本手，双方连续停一手后开始数子" MinHeight="34" Margin="4,0,0,0"/>
+  <Button Name="GoResume" Grid.Column="1" Content="继续下棋" MinHeight="34" Margin="4,0" Visibility="Collapsed"/>
+  <Button Name="GoConfirmScore" Grid.Column="2" Content="确认结算" Background="{DynamicResource ThemeAccent}" MinHeight="34" Margin="4,0,0,0" Visibility="Collapsed"/>
+ </Grid>
+</Grid>
