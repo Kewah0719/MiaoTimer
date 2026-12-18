@@ -13,7 +13,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 
 // The single-exe update channel is for releases using the bundled WebView2 dependency version.
 sealed class ClientUpdate {

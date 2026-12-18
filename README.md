@@ -1,5 +1,11 @@
 # 秒秒喵 · 项目结构
 
+## 当前版本
+
+**v1.0.1** · Windows 客户端发布版
+
+首次使用请下载 [Windows 完整包](https://github.com/Kewah0719/MiaoTimer/releases/download/v1.0.1/MiaoTimer-Windows-v1.0.1.zip)，解压后运行 `MiaoTimer.exe`。已有完整客户端的用户也可下载 [单文件 EXE](https://github.com/Kewah0719/MiaoTimer/releases/download/v1.0.1/MiaoTimer.exe) 替换旧版，或从右键菜单选择「检查更新」。运行需要 .NET Framework 4.7.2 或更高版本；FM 等内嵌网页功能需要 WebView2 Runtime。
+
 用 Visual Studio 打开根目录的 `MiaoTimer.csproj`。客户端源文件按职责组织，功能模块的 C# 与 XAML 放在同一目录：
 
 ```text
