@@ -6,33 +6,53 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 
-sealed class GoRoom {
+sealed partial class GoRoom {
     readonly Window window;
     readonly GoBoard board=new GoBoard();
     const string ControlsHint="点击交叉点落子，也可用方向键选择、Enter 或空格落子。";
+    object boardKey;
+    IGoBoardPosition displayed;
     public FrameworkElement Root { get; private set; }
     public GoGame Match { get; private set; }
 
-    public GoRoom(Window window,GoGame match){
-        this.window=window;Match=match;
+    public GoRoom(Window window,GoGame match,GoOnline online){
+        this.window=window;Match=match;this.online=online;
         using(var xml=typeof(GoRoom).Assembly.GetManifestResourceStream("GoRoom.xaml"))Root=(FrameworkElement)XamlReader.Load(xml);
         Get<Border>("GoBoardSurface").Child=board;
-        board.PointChosen+=ChoosePoint;
+        board.PointChosen+=async point=>{if(Network)await ChooseOnline(point);else ChoosePoint(point);};
         board.PointFocused+=ShowPoint;
         Get<Button>("GoRules").Click+=delegate{ShowRules();};
         Get<Button>("GoNewGame").Click+=delegate{NewGame();};
         Get<Button>("GoUndo").Click+=delegate{Match.Undo();Render("已撤回上一手。");board.Focus();};
-        Get<Button>("GoPass").Click+=delegate{
+        Get<Button>("GoPass").Click+=async delegate{
+            if(Network){if(await UpdateOnline("pass"))Focus();return;}
             string color=ColorName(Match.Player);Match.Pass();
             Render(Match.Phase==GoPhase.Counting?null:color+"停一手；双方连续停一手后开始数子。");board.Focus();
         };
-        Get<Button>("GoResume").Click+=delegate{Match.Resume();Render("已继续对局，死子标记已清除。");board.Focus();};
-        Get<Button>("GoConfirmScore").Click+=delegate{Match.Finish();Render();Get<Button>("GoNewGame").Focus();};
-        Render();
+        Get<Button>("GoResume").Click+=async delegate{
+            if(Network){if(await UpdateOnline("resume"))Focus();return;}
+            Match.Resume();Render("已继续对局，死子标记已清除。");board.Focus();
+        };
+        Get<Button>("GoConfirmScore").Click+=async delegate{
+            if(Network){if(await UpdateOnline("confirm"))Focus();return;}
+            Match.Finish();Render();Get<Button>("GoNewGame").Focus();
+        };
+        WireOnline();
+        OnlineChanged();
     }
 
     T Get<T>(string name) where T:FrameworkElement{return (T)Root.FindName(name);}
-    public void Focus(){if(Match.Phase==GoPhase.Finished)Get<Button>("GoNewGame").Focus();else board.Focus();}
+    public void Focus(){
+        if(!Root.IsVisible)return;
+        if(Get<FrameworkElement>("GoSetup").IsVisible){
+            // ScrollViewer attaches its contents on layout the first time the setup page is shown.
+            Root.UpdateLayout();
+            foreach(var name in new[]{"GoLogin","GoAccept","GoPeers","GoCancelInvite","GoShowResult","GoPlayMode"}){
+                var control=Get<Control>(name);if(control.IsVisible&&control.IsEnabled){control.Focus();return;}
+            }
+        }else if(displayed!=null&&displayed.Phase==GoPhase.Finished)Get<Button>(Network?"GoOnlineNew":"GoNewGame").Focus();
+        else board.Focus();
+    }
     static string ColorName(int player){return player==GoGame.Black?"黑棋":"白棋";}
     static string Points(double n){return n.ToString("0.#",CultureInfo.InvariantCulture);}
     static Visibility Visible(bool show){return show?Visibility.Visible:Visibility.Collapsed;}
@@ -57,52 +77,82 @@ sealed class GoRoom {
     }
 
     void ShowPoint(int point){
-        int stone=Match.StoneAt(point);
-        string state=stone==GoGame.Empty?"空点":ColorName(stone)+(Match.IsDead(point)?"（死子）":"");
+        if(displayed==null)return;
+        int stone=displayed.StoneAt(point);
+        string state=stone==GoGame.Empty?"空点":ColorName(stone)+(displayed.IsDead(point)?"（死子）":"");
         ShowFeedback(board.Coordinate(point)+" · "+state);
     }
 
     int Captures(int player){return player==GoGame.Black?Match.BlackCaptures:Match.WhiteCaptures;}
 
     void ShowFeedback(string message){
-        var feedback=Get<TextBlock>("GoFeedback");
+        ShowMessage("GoFeedback",message);
+    }
+
+    void ShowMessage(string name,string message){
+        var feedback=Get<TextBlock>(name);
         if(feedback.Text==message)return;
         feedback.Text=message;
-        if(Root.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)){
+        if(feedback.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)){
             var peer=UIElementAutomationPeer.CreatePeerForElement(feedback);
             if(peer!=null)peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
     }
 
     void Render(string message=null){
-        bool playing=Match.Phase==GoPhase.Playing,counting=Match.Phase==GoPhase.Counting;
-        var score=playing?null:Match.Score();
-        Get<TextBlock>("GoMode").Text="同机双人 · "+Match.Size+" 路棋盘";
-        SetPlayerCard("Black",playing&&Match.Player==GoGame.Black,
-            playing?"提子 "+Match.BlackCaptures:score.BlackStones+" 子 + "+score.BlackTerritory+" 地",
-            playing?null:Points(score.Black)+" 点");
-        SetPlayerCard("White",playing&&Match.Player==GoGame.White,
-            playing?"提子 "+Match.WhiteCaptures:score.WhiteStones+" 子 + "+score.WhiteTerritory+" 地 + "+Points(GoGame.Komi),
-            playing?null:Points(score.White)+" 点");
+        bool net=Network;
+        var remote=online.Game;
+        bool setup=net&&(remote==null||(!remote.Active&&(!remote.HasResult||showOnlineSetup)));
+        Get<FrameworkElement>("GoSetup").Visibility=Visible(setup);
+        Get<FrameworkElement>("GoMatchView").Visibility=Visible(!setup);
+        ShowButton("GoViewInvite",!net&&online.Incoming);
+        if(setup){displayed=null;RenderSetup();return;}
 
+        displayed=net?(IGoBoardPosition)remote:Match;
+        GoPhase phase=displayed.Phase;
+        bool playing=phase==GoPhase.Playing,counting=phase==GoPhase.Counting;
+        int color=online.MyColor;
+        bool allowed=!net||online.Available&&color!=GoGame.Empty;
+        bool myTurn=allowed&&(!net||color==displayed.Player);
+        var score=net?(remote.score==null?null:remote.score.ToScore()):playing?null:Match.Score();
+        Get<TextBlock>("GoMode").Text=displayed.Size+" 路"+(net?" · 你执"+ColorName(color):"棋盘");
+        SetPlayerCard("Black",net?remote.black:null,playing&&displayed.Player==GoGame.Black,
+            score==null?"提子 "+(net?remote.black_captures:Match.BlackCaptures):score.BlackStones+" 子 + "+score.BlackTerritory+" 地",
+            score==null?null:Points(score.Black)+" 点");
+        SetPlayerCard("White",net?remote.white:null,playing&&displayed.Player==GoGame.White,
+            score==null?"提子 "+(net?remote.white_captures:Match.WhiteCaptures):score.WhiteStones+" 子 + "+score.WhiteTerritory+" 地 + "+Points(score.Komi),
+            score==null?null:Points(score.White)+" 点");
+
+        object key=net?(object)remote.id:Match;
+        board.Draw(displayed,score,(playing&&myTurn)||(counting&&allowed),!Equals(boardKey,key));
+        boardKey=key;
         string title;
-        if(playing){title="轮到"+ColorName(Match.Player);if(message==null)message=ControlsHint;}
+        if(net){title=OnlineTitle(remote,score);message=OnlineFeedback(remote,score);}
+        else if(playing){title="轮到"+ColorName(Match.Player);if(message==null)message=ControlsHint;}
         else if(counting){title="数子确认";if(message==null)message="选择棋块标记死子，再选可恢复；方点表示归属。";}
-        else{
-            double diff=score.Black-score.White;
-            title=ColorName(diff>0?GoGame.Black:GoGame.White)+"胜 "+Points(Math.Abs(diff))+" 点";
-            if(message==null)message="本局已结算 · 白贴 "+Points(GoGame.Komi)+" 点";
-        }
+        else{title=ScoreTitle(score,score.Black>score.White?GoGame.Black:GoGame.White);message="本局已结算 · 白贴 "+Points(score.Komi)+" 点";}
         Get<TextBlock>("GoHeadline").Text=title;
         ShowFeedback(message);
-        var undo=Get<Button>("GoUndo");undo.IsEnabled=Match.MoveNumber>0&&playing;
-        undo.Visibility=Get<Button>("GoPass").Visibility=Visible(playing);
-        Get<Button>("GoResume").Visibility=Get<Button>("GoConfirmScore").Visibility=Visible(counting);
-        board.Draw(Match,score);
+        ShowButton("GoNewGame",!net);
+        ShowButton("GoOnlineNew",net&&remote.HasResult);
+        ShowButton("GoUndo",!net&&playing,Match.MoveNumber>0);
+        ShowButton("GoResign",net&&remote.Active,allowed);
+        ShowButton("GoPass",playing,myTurn);
+        ShowButton("GoResume",counting,allowed);
+        bool confirmed=net&&remote.Confirmed(color);
+        Get<Button>("GoConfirmScore").Content=confirmed?"已确认 · 等待对方":"确认结算";
+        ShowButton("GoConfirmScore",counting,allowed&&!confirmed);
     }
 
-    void SetPlayerCard(string side,bool active,string detail,string total){
+    static string ScoreTitle(GoScore score,int winner){return ColorName(winner)+"胜 "+Points(Math.Abs(score.Black-score.White))+" 点";}
+
+    void ShowButton(string name,bool visible,bool enabled=true){
+        var button=Get<Button>(name);button.Visibility=Visible(visible);button.IsEnabled=enabled;
+    }
+
+    void SetPlayerCard(string side,string account,bool active,string detail,string total){
         Get<Border>("Go"+side+"Card").SetResourceReference(Border.BackgroundProperty,active?"ThemeAccent":"ThemeHeader");
+        var name=Get<TextBlock>("Go"+side+"Name");name.Text=(side=="Black"?"黑棋":"白棋")+(account==null?"":" · "+account);name.ToolTip=name.Text;
         Get<TextBlock>("Go"+side+"Info").Text=detail;
         Get<TextBlock>("Go"+side+"State").Text=total??(active?"本手":"");
     }
@@ -138,7 +188,8 @@ sealed class GoRoom {
         var content=new StackPanel{Margin=new Thickness(16,12,16,14)};
         AddRule(content,"落子与提子","黑棋先行，轮流在交叉点落子。连在一起的棋子没有相邻空点（气）时会被提走。落子后自己无气且未提子，或会重复本局棋形，都不能下。");
         AddRule(content,"停一手与数子","双方连续停一手后数子。点选棋块标记或取消死子。如有争议可继续下棋。双方确认后计算活子和围住的空点，白棋加 "+Points(GoGame.Komi)+" 点，分高者胜。");
-        AddRule(content,"操作","鼠标悬停预览，点击落子；也可用 Tab 聚焦棋盘，方向键选点，Enter 或空格确认。悔棋撤回上一手。");
+        AddRule(content,"操作","鼠标悬停预览，点击落子；也可用 Tab 聚焦棋盘，方向键选点，Enter 或空格确认。离线模式可悔棋。");
+        AddRule(content,"联网对弈","只能在自己的回合落子或停一手。数子时双方都可标记死子，调整后需双方重新确认。关闭窗口不会结束棋局。");
         var dialog=Dialog("围棋 · 对局规则",content);
         var done=DialogButton("知道了",true);done.IsDefault=true;done.HorizontalAlignment=HorizontalAlignment.Right;content.Children.Add(done);
         done.Click+=delegate{dialog.Close();};dialog.ShowDialog();

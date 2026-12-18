@@ -19,7 +19,8 @@ sealed class GoBoard : Canvas {
     readonly Ellipse ghost=new Ellipse{Opacity=.58,IsHitTestVisible=false};
     readonly Ellipse focusEdge=new Ellipse{Stroke=Brushes.White,StrokeThickness=3.5,IsHitTestVisible=false};
     readonly Ellipse focusRing=new Ellipse{Stroke=FocusInk,StrokeThickness=1.5,IsHitTestVisible=false};
-    GoGame game;
+    IGoBoardPosition game;
+    bool canAct;
     int hover=-1, selected;
     double Step { get { return (End-Inset)/(game.Size-1); } }
 
@@ -70,9 +71,11 @@ sealed class GoBoard : Canvas {
     void Choose(){if(PointChosen!=null)PointChosen(selected);}
     public string Coordinate(int point){return Columns[point%game.Size].ToString()+(game.Size-point/game.Size);}
 
-    public void Draw(GoGame match,GoScore score){
-        if(game!=match){
-            game=match;selected=(game.Size/2)*(game.Size+1);hover=-1;
+    public void Draw(IGoBoardPosition match,GoScore score,bool allowAction,bool resetSelection){
+        bool resize=game==null||game.Size!=match.Size;
+        game=match;canAct=allowAction;
+        if(resize||resetSelection){selected=(game.Size/2)*(game.Size+1);hover=-1;}
+        if(resize){
             AutomationProperties.SetName(this,game.Size+" 路围棋棋盘");
             DrawGrid();
         }
@@ -117,7 +120,7 @@ sealed class GoBoard : Canvas {
     }
 
     void UpdateGuide(){
-        bool active=game!=null&&hover>=0;
+        bool active=canAct&&game!=null&&hover>=0;
         bool empty=active&&game.StoneAt(hover)==GoGame.Empty;
         bool preview=empty&&game.Phase==GoPhase.Playing;
         Cursor=active&&(game.Phase==GoPhase.Playing||(!empty&&game.Phase==GoPhase.Counting))?Cursors.Hand:Cursors.Arrow;

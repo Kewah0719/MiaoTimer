@@ -3,6 +3,10 @@ import argparse, base64, hashlib, hmac, json, os, re, secrets, sqlite3, ssl, str
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from contextlib import closing
+if __package__:
+    from . import go_game
+else:
+    import go_game
 
 def init(path):
     with closing(sqlite3.connect(path)) as c, c:
@@ -23,7 +27,7 @@ def init(path):
         CREATE INDEX IF NOT EXISTS gomoku_white ON gomoku(white,id);
         CREATE INDEX IF NOT EXISTS recipients ON msgs(dst,id);
         CREATE INDEX IF NOT EXISTS senders ON msgs(src,id);
-        CREATE TABLE IF NOT EXISTS attempts(ip TEXT PRIMARY KEY,start INT,count INT);''')
+        CREATE TABLE IF NOT EXISTS attempts(ip TEXT PRIMARY KEY,start INT,count INT);'''+go_game.SCHEMA)
 
 class Error(Exception):
     def __init__(self,msg,status=400): super().__init__(msg); self.status=status
@@ -99,6 +103,7 @@ def action(c, op, d, token, ip):
     me=rec[0]; c.execute('UPDATE sessions SET seen=? WHERE key=?',(now,key))
     if op=='logout': c.execute('DELETE FROM sessions WHERE key=?',(key,)); return {}
     if op.startswith('game_'): return gomoku_action(c,op,d,me,now)
+    if op.startswith('go_'): return go_game.action(c,op[3:],d,me,now)
     if op=='room_members':
         peer=d.get('peer','')
         if not c.execute('SELECT 1 FROM members WHERE peer=? AND name=?',(peer,me)).fetchone():raise Error('只有群成员可以查看成员资料。',403)
@@ -180,7 +185,9 @@ def action(c, op, d, token, ip):
         for r in rows:
             if messages and total+len(r[4] or '')>2000000: break
             messages.append(dict(zip(keys,r))); total+=len(r[4] or '')
-        return dict(game=latest_game(c,me,now),profile=profile(c,me,after==2147483647),friends=friends,rooms=rooms,requests=requests,pending=pending,messages=messages,previews=previews,baseline=c.execute('SELECT coalesce(max(m.id),0) FROM msgs m WHERE '+visible,(me,me,me)).fetchone()[0] if compact and after==2147483647 else 0)
+        result=dict(game=latest_game(c,me,now),profile=profile(c,me,after==2147483647),friends=friends,rooms=rooms,requests=requests,pending=pending,messages=messages,previews=previews,baseline=c.execute('SELECT coalesce(max(m.id),0) FROM msgs m WHERE '+visible,(me,me,me)).fetchone()[0] if compact and after==2147483647 else 0)
+        if d.get('go') is True: result.update(go_supported=True,go=go_game.latest_snapshot(c,me,now))
+        return result
     peer=d.get('peer','').strip(); a,b=sorted((me,peer)); link=c.execute('SELECT creator,accepted FROM links WHERE a=? AND b=?',(a,b)).fetchone()
     if op=='request':
         if peer==me or not c.execute('SELECT 1 FROM users WHERE name=?',(peer,)).fetchone(): raise Error('请选择存在的其他账号。')
@@ -223,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<size<=(1410000 if self.path=='/image' else 96000 if self.path in ('/profile_photo','/room_create','/room_edit') else 200000 if self.path=='/sync' else 20000): raise Error('请求过大。',413)
             data=json.loads(self.rfile.read(size)); token=self.headers.get('Authorization','').removeprefix('Bearer ')
             with closing(sqlite3.connect(self.server.db,timeout=8)) as c, c: result=action(c,self.path.strip('/'),data,token,self.client_address[0]); status=200
-        except Error as e: result={'error':str(e)}; status=e.status
+        except (Error,go_game.GoError) as e: result={'error':str(e)}; status=e.status
         except (ValueError,AttributeError,TypeError): result={'error':'请求格式错误。'};status=400
         except sqlite3.Error: result={'error':'数据库暂不可用。'};status=503
         raw=json.dumps(result,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)

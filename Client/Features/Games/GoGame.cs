@@ -4,19 +4,29 @@ using System.Collections.Generic;
 enum GoPhase { Playing, Counting, Finished }
 enum GoMove { Played, Occupied, Suicide, Repetition, Unavailable }
 
+interface IGoBoardPosition {
+    int Size { get; }
+    int Player { get; }
+    int LastPoint { get; }
+    GoPhase Phase { get; }
+    bool IsDead(int point);
+    int StoneAt(int point);
+}
+
 sealed class GoScore {
     public readonly int BlackStones, WhiteStones, BlackTerritory, WhiteTerritory;
     public readonly int[] Territory;
+    public readonly double Komi;
     public int Black { get { return BlackStones + BlackTerritory; } }
-    public double White { get { return WhiteStones + WhiteTerritory + GoGame.Komi; } }
+    public double White { get { return WhiteStones + WhiteTerritory + Komi; } }
 
-    public GoScore(int blackStones,int whiteStones,int blackTerritory,int whiteTerritory,int[] territory){
+    public GoScore(int blackStones,int whiteStones,int blackTerritory,int whiteTerritory,int[] territory,double komi=GoGame.Komi){
         BlackStones=blackStones;WhiteStones=whiteStones;
-        BlackTerritory=blackTerritory;WhiteTerritory=whiteTerritory;Territory=territory;
+        BlackTerritory=blackTerritory;WhiteTerritory=whiteTerritory;Territory=territory;Komi=komi;
     }
 }
 
-sealed class GoGame {
+sealed class GoGame : IGoBoardPosition {
     public const int Empty=0, Black=1, White=2;
     public const double Komi=7.5;
 

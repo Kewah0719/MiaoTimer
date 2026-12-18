@@ -34,11 +34,19 @@ sealed partial class CatChat {
     Profile myProfile;
     class Msg { public bool busy; public string failure; public string nonce {get;set;} public int reply_to {get;set;} public int id {get;set;} public string src {get;set;} public string dst {get;set;} public string kind {get;set;} public string body {get;set;} public long ts {get;set;} }
     bool bootstrapped;
-    class Reply {public bool more {get;set;} public Msg[] previews {get;set;} public string image {get;set;} public int id {get;set;} public GomokuState game {get;set;} public Profile profile {get;set;} public string token {get;set;} public string name {get;set;} public int baseline {get;set;} public string error {get;set;} public Friend[] rooms {get;set;} public Friend[] friends {get;set;} public string[] requests {get;set;} public string[] pending {get;set;} public Msg[] messages {get;set;} }
+    class Reply {public bool more {get;set;} public Msg[] previews {get;set;} public string image {get;set;} public int id {get;set;} public GomokuState game {get;set;} public bool go_supported {get;set;} public OnlineGoState go {get;set;} public Profile profile {get;set;} public string token {get;set;} public string name {get;set;} public int baseline {get;set;} public string error {get;set;} public Friend[] rooms {get;set;} public Friend[] friends {get;set;} public string[] requests {get;set;} public string[] pending {get;set;} public Msg[] messages {get;set;} }
     public string PlayerName {get{return me;}}
     public event Action<GomokuState,string[]> GameSync;
+    public event Action<bool?,OnlineGoState,string[]> GoSync;
     public void OpenLogin(){Open();}
     public async Task<GomokuState> GameAction(string op,object payload){var session=token;if(session==null||me==null)throw new Exception("请先登录喵喵聊天。");var r=await Api("game_"+op,payload);if(token!=session)throw new Exception("当前账号已变更。");if(r.game==null)throw new Exception("请更新并重启聊天服务。");return r.game;}
+    public async Task<OnlineGoState> GoAction(string op,object payload){
+        var session=token;if(session==null||me==null)throw new Exception("请先登录喵喵聊天。");
+        var result=await Api("go_"+op,payload);
+        if(token!=session)throw new Exception("当前账号已变更。");
+        if(!result.go_supported||result.go==null)throw new Exception("请更新并重启聊天服务以使用联机围棋。");
+        return result.go;
+    }
     HttpClient http; string configured,endpoint;
     void ConfigureTransport(){
         if(configured==url)return;var u=new Uri(url);var handler=new WebRequestHandler {AllowAutoRedirect=false};
@@ -100,7 +108,7 @@ sealed partial class CatChat {
     TextBox Field(string label,string val){panel.Children.Add(new TextBlock {Text=label});var t=new TextBox {Text=val,Padding=new Thickness(4),Margin=new Thickness(0,1,0,4)};panel.Children.Add(t);return t;}
     StackPanel Row(){var row=new StackPanel {Orientation=Orientation.Horizontal};panel.Children.Add(row);return row;}
     Button Btn(StackPanel row,string label,Func<Task> action,bool lockWhileBusy=true){var b=new Button {Content=label,Background=Brushes.Bisque,Padding=new Thickness(8,3,8,3),Margin=new Thickness(0,3,5,3)};row.Children.Add(b);b.Click+=async delegate {if(lockWhileBusy)b.IsEnabled=false;try{await action();}catch(Exception ex){info.Text=ex.Message;}finally{if(lockWhileBusy)b.IsEnabled=true;}};return b;}
-    async Task<Reply> Api(string op,object data){ConfigureTransport();using(var req=new HttpRequestMessage(HttpMethod.Post,endpoint+"/"+op)){if(token!=null)req.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",token);req.Content=new StringContent(json.Serialize(data),Encoding.UTF8,"application/json");using(var resp=await http.SendAsync(req)){var r=json.Deserialize<Reply>(await resp.Content.ReadAsStringAsync());if(!resp.IsSuccessStatusCode){if(op=="shake" && (int)resp.StatusCode==429)throw new ShakeCooldownException();if(resp.StatusCode==HttpStatusCode.Unauthorized && token!=null){Reset();}throw new Exception(r.error??"服务端请求失败");}return r;}}}
+    async Task<Reply> Api(string op,object data){ConfigureTransport();var session=token;using(var req=new HttpRequestMessage(HttpMethod.Post,endpoint+"/"+op)){if(session!=null)req.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",session);req.Content=new StringContent(json.Serialize(data),Encoding.UTF8,"application/json");using(var resp=await http.SendAsync(req)){var r=json.Deserialize<Reply>(await resp.Content.ReadAsStringAsync());if(!resp.IsSuccessStatusCode){if(op=="shake" && (int)resp.StatusCode==429)throw new ShakeCooldownException();if(resp.StatusCode==HttpStatusCode.Unauthorized && session!=null && session==token){Reset();}throw new Exception(r.error??"服务端请求失败");}return r;}}}
     async void SignOut(object sender,RoutedEventArgs e){
         var button=(MenuItem)sender;button.IsEnabled=false;timer.Stop();
         try{await Api("logout",new{});}
@@ -120,7 +128,7 @@ sealed partial class CatChat {
             }else{restored=await Api("sync",new{after=int.MaxValue});if(closing)return;baseline=int.Parse(data[4]);unread.UnionWith(json.Deserialize<string[]>(data[5]));if(data.Length==8){foreach(var kv in json.Deserialize<Dictionary<string,List<int>>>(data[6]))unseen[kv.Key]=kv.Value;mentioned.UnionWith(json.Deserialize<string[]>(data[7]));}}
             me=data[1];myProfile=restored.profile??json.Deserialize<Profile>(data[3]);rememberSession=true;SaveSession();Chat();timer.Start();await Sync();}
         catch(Exception){bool expired=token==null;token=null;info.Text=expired?"请重新登录。":"自动登录未完成，请检查连接或手动登录。";}finally{form.IsEnabled=true;}}
-    void Reset(){timer.Stop();ClearTools();ClearRecent();rememberSession=false;Forget();token=null;me=null;after=0;jumpTo=null;history.Clear();unread.Clear();RefreshUnread();if(GameSync!=null)GameSync(null,new string[0]);Login();}
+    void Reset(){timer.Stop();ClearTools();ClearRecent();rememberSession=false;Forget();token=null;me=null;after=0;jumpTo=null;history.Clear();unread.Clear();RefreshUnread();if(GameSync!=null)GameSync(null,new string[0]);if(GoSync!=null)GoSync(null,null,null);Login();}
     const string ServerKey=@"HKEY_CURRENT_USER\Software\MiaoTimer";
     string SavedServer(){return (string)Registry.GetValue(ServerKey,"ChatServer","http://127.0.0.1:8765");}
     void ClearSavedLogin(){using(var k=Registry.CurrentUser.OpenSubKey(@"Software\MiaoTimer",true)){if(k!=null)k.DeleteValue("SavedLogin",false);}}
@@ -303,9 +311,11 @@ sealed partial class CatChat {
     }
     async Task Sync(){
         if(token==null||polling)return;var session=token;polling=true;
-        try{var r=await Api("sync",new{after=after,rooms=true,compact=true,bootstrap=!bootstrapped,presence=UpdatePresence(),known_portraits=roster.Where(x=>x.photo!=null).ToDictionary(x=>x.name,x=>x.revision)});if(token!=session)return;
+        try{var r=await Api("sync",new{after=after,rooms=true,compact=true,go=true,bootstrap=!bootstrapped,presence=UpdatePresence(),known_portraits=roster.Where(x=>x.photo!=null).ToDictionary(x=>x.name,x=>x.revision)});if(token!=session)return;
             if(r.previews==null)throw new Exception("请更新并重启聊天服务以使用分页聊天记录。");if(!bootstrapped){foreach(var m in r.previews)recent[Peer(m)]=m;bootstrapped=true;}
-            if(GameSync!=null)GameSync(r.game,r.friends.Where(f=>f.online).Select(f=>f.name).ToArray());
+            var online=r.friends.Where(f=>f.online).Select(f=>f.name).ToArray();
+            if(GameSync!=null)GameSync(r.game,online);
+            if(GoSync!=null)GoSync(r.go_supported,r.go,online);
             var cached=roster.Where(x=>x.photo!=null).ToDictionary(x=>x.name);foreach(var f in r.friends.Concat(r.rooms??new Friend[0])){Friend old;if(f.photo==null&&f.revision!=null&&cached.TryGetValue(f.name,out old)&&old.revision==f.revision){f.photo=old.photo;f.decoded=old.decoded;}}
             var next=r.friends.Concat(r.rooms??new Friend[0]).ToArray();bool changed=!roster.Select(RosterKey).SequenceEqual(next.Select(RosterKey));roster=next;
             if(!requests.Items.Cast<string>().SequenceEqual(r.requests)){var prev=requests.SelectedItem as string;requests.ItemsSource=r.requests;requests.SelectedItem=r.requests.Contains(prev)?prev:r.requests.FirstOrDefault();}
@@ -314,7 +324,7 @@ sealed partial class CatChat {
                 if(focusMode)continue;if(MessageArrived!=null&&(!muted.Contains(Peer(m))||MentionsMe(m)))MessageArrived();if(m.kind=="shake"){if(!muted.Contains(m.src)&&DateTime.UtcNow.Subtract(new DateTime(1970,1,1).AddSeconds(m.ts)).TotalSeconds<30)ReceiveShake(m.src);}else NotifyCat(m);
             }
             if(changed||r.messages.Length>0){SortRecent();ShowLog();GroupControls();}RefreshUnread();if(r.messages.Length>0&&rememberSession&&after>baseline)SaveSession();if(info.Text.StartsWith("连接中断"))ShowReconnected();
-        }catch(Exception ex){if(token==session)info.Text="连接中断，正在重试："+ex.Message;}finally{polling=false;}}
+        }catch(Exception ex){if(token==session){info.Text="连接中断，正在重试："+ex.Message;if(GoSync!=null)GoSync(null,null,null);}}finally{polling=false;}}
     int reconnectNotice;
     async void ShowReconnected(){const string message="已重新连接";var label=info;int notice=++reconnectNotice;label.Text=message;await Task.Delay(2000);if(notice==reconnectNotice&&label==info&&label.Text==message)label.Text="";}
     static string RosterKey(Friend f){return f.ToString()+"\n"+(f.photo!=null?f.revision:"")+"\n"+string.Join("、",(f.members??new string[0]).Select(x=>MemberLabel(f,x)));}

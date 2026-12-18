@@ -9,25 +9,72 @@
  </Grid.Resources>
  <Grid.RowDefinitions>
   <RowDefinition Height="Auto"/>
-  <RowDefinition Height="Auto"/>
   <RowDefinition/>
-  <RowDefinition Height="Auto"/>
-  <RowDefinition Height="Auto"/>
  </Grid.RowDefinitions>
 
- <DockPanel Margin="0,0,0,8">
+ <DockPanel Margin="0,0,0,8" LastChildFill="True">
+  <ComboBox Name="GoPlayMode" DockPanel.Dock="Left" Width="144" MinHeight="30" SelectedIndex="0" Margin="0,0,8,0"
+            VerticalContentAlignment="Center" AutomationProperties.Name="围棋对局模式">
+   <ComboBoxItem Content="联网 · 好友对弈"/>
+   <ComboBoxItem Content="离线 · 同机双人"/>
+  </ComboBox>
   <Button Name="GoRules" DockPanel.Dock="Right" Content="规则" Padding="12,4" MinHeight="30" Margin="0"/>
-  <TextBlock Name="GoMode" Text="同机双人 · 9 路棋盘" VerticalAlignment="Center" FontSize="13"/>
+  <Button Name="GoViewInvite" DockPanel.Dock="Right" Content="查看邀请" Background="{DynamicResource ThemeAccent}" Margin="4,0,8,0" Visibility="Collapsed"/>
+  <TextBlock Name="GoMode" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/>
  </DockPanel>
 
- <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,8">
+ <ScrollViewer Name="GoSetup" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+  <StackPanel Margin="0,0,2,0">
+   <Border Style="{StaticResource PlayerCard}" Padding="12,10" Margin="0,0,0,10">
+    <StackPanel>
+     <TextBlock Name="GoSetupTitle" FontWeight="Bold" FontSize="17" TextWrapping="Wrap"/>
+     <TextBlock Name="GoSetupHelp" Margin="0,4,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+   </Border>
+   <Button Name="GoLogin" Content="登录喵喵聊天" Background="{DynamicResource ThemeAccent}" MinHeight="34"
+           HorizontalAlignment="Left" Padding="14,4" Margin="0,0,0,8"/>
+   <Grid Name="GoInviteFields" Margin="0,0,0,8">
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition Width="2*"/>
+     <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+    <StackPanel Margin="0,0,6,0">
+     <TextBlock Text="在线好友" Margin="0,0,0,4"/>
+     <ComboBox Name="GoPeers" MinHeight="32" VerticalContentAlignment="Center" AutomationProperties.Name="在线好友"/>
+    </StackPanel>
+    <StackPanel Grid.Column="1" Margin="6,0,0,0">
+     <TextBlock Text="棋盘大小" Margin="0,0,0,4"/>
+     <ComboBox Name="GoBoardSize" MinHeight="32" SelectedIndex="0" VerticalContentAlignment="Center" AutomationProperties.Name="棋盘大小">
+      <ComboBoxItem Content="9 路"/><ComboBoxItem Content="13 路"/><ComboBoxItem Content="19 路"/>
+     </ComboBox>
+    </StackPanel>
+   </Grid>
+   <WrapPanel>
+    <Button Name="GoInvite" Content="邀请对弈" Background="{DynamicResource ThemeAccent}" MinHeight="34" Padding="14,4" Margin="0,0,8,4"/>
+    <Button Name="GoAccept" Content="接受邀请" Background="{DynamicResource ThemeAccent}" MinHeight="34" Padding="14,4" Margin="0,0,8,4"/>
+    <Button Name="GoDecline" Content="拒绝邀请" MinHeight="34" Padding="14,4" Margin="0,0,8,4"/>
+    <Button Name="GoCancelInvite" Content="取消邀请" MinHeight="34" Padding="14,4" Margin="0,0,8,4"/>
+    <Button Name="GoShowResult" Content="查看上局结果" MinHeight="34" Padding="14,4" Margin="0,0,8,4"/>
+   </WrapPanel>
+  </StackPanel>
+ </ScrollViewer>
+
+ <Grid Name="GoMatchView" Grid.Row="1" Visibility="Collapsed">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition/>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+
+ <UniformGrid Columns="2" Margin="0,0,0,8">
   <Border Name="GoBlackCard" Style="{StaticResource PlayerCard}" Margin="0,0,4,0">
    <DockPanel>
     <Ellipse DockPanel.Dock="Left" Width="15" Height="15" Fill="#292620" Stroke="#141210" Margin="0,0,8,0"/>
     <TextBlock Name="GoBlackState" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0"/>
     <StackPanel>
-     <TextBlock Text="黑棋" FontWeight="SemiBold"/>
-     <TextBlock Name="GoBlackInfo" FontSize="12"/>
+     <TextBlock Name="GoBlackName" Text="黑棋" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Name="GoBlackInfo" FontSize="12" TextTrimming="CharacterEllipsis"/>
     </StackPanel>
    </DockPanel>
   </Border>
@@ -36,14 +83,14 @@
     <Ellipse DockPanel.Dock="Left" Width="15" Height="15" Fill="#FFFDF5" Stroke="#73634F" Margin="0,0,8,0"/>
     <TextBlock Name="GoWhiteState" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0"/>
     <StackPanel>
-     <TextBlock Text="白棋" FontWeight="SemiBold"/>
-     <TextBlock Name="GoWhiteInfo" FontSize="12"/>
+     <TextBlock Name="GoWhiteName" Text="白棋" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Name="GoWhiteInfo" FontSize="12" TextTrimming="CharacterEllipsis"/>
     </StackPanel>
    </DockPanel>
   </Border>
  </UniformGrid>
 
- <Viewbox Grid.Row="2" Stretch="Uniform" StretchDirection="DownOnly">
+ <Viewbox Grid.Row="1" Stretch="Uniform" StretchDirection="DownOnly">
   <Border Name="GoBoardSurface" CornerRadius="14" BorderBrush="#89613C" BorderThickness="1">
    <Border.Background>
     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -54,21 +101,19 @@
   </Border>
  </Viewbox>
 
- <StackPanel Grid.Row="3" Margin="2,8,2,8">
-  <TextBlock Name="GoHeadline" FontWeight="Bold" FontSize="15"/>
+ <StackPanel Grid.Row="2" Margin="2,8,2,8">
+  <TextBlock Name="GoHeadline" FontWeight="Bold" FontSize="15" TextTrimming="CharacterEllipsis"/>
   <TextBlock Name="GoFeedback" FontSize="12" MinHeight="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
  </StackPanel>
 
- <Grid Grid.Row="4">
-  <Grid.ColumnDefinitions>
-   <ColumnDefinition/>
-   <ColumnDefinition/>
-   <ColumnDefinition/>
-  </Grid.ColumnDefinitions>
-  <Button Name="GoNewGame" Content="新对局…" ToolTip="开新局，可选择 9 / 13 / 19 路" MinHeight="34" Margin="0,0,4,0"/>
-  <Button Name="GoUndo" Grid.Column="1" Content="悔棋" MinHeight="34" Margin="4,0"/>
-  <Button Name="GoPass" Grid.Column="2" Content="停一手" ToolTip="跳过本手，双方连续停一手后开始数子" MinHeight="34" Margin="4,0,0,0"/>
-  <Button Name="GoResume" Grid.Column="1" Content="继续下棋" MinHeight="34" Margin="4,0" Visibility="Collapsed"/>
-  <Button Name="GoConfirmScore" Grid.Column="2" Content="确认结算" Background="{DynamicResource ThemeAccent}" MinHeight="34" Margin="4,0,0,0" Visibility="Collapsed"/>
+ <UniformGrid Grid.Row="3" Rows="1" Margin="-3,0">
+  <Button Name="GoNewGame" Content="新对局…" ToolTip="开新局，可选择 9 / 13 / 19 路" MinHeight="34" Margin="3,0"/>
+  <Button Name="GoOnlineNew" Content="邀请新对局" Background="{DynamicResource ThemeAccent}" MinHeight="34" Margin="3,0"/>
+  <Button Name="GoResign" Content="认输" MinHeight="34" Margin="3,0"/>
+  <Button Name="GoUndo" Content="悔棋" MinHeight="34" Margin="3,0"/>
+  <Button Name="GoResume" Content="继续下棋" MinHeight="34" Margin="3,0"/>
+  <Button Name="GoPass" Content="停一手" ToolTip="跳过本手，双方连续停一手后开始数子" MinHeight="34" Margin="3,0"/>
+  <Button Name="GoConfirmScore" Content="确认结算" Background="{DynamicResource ThemeAccent}" MinHeight="34" Margin="3,0"/>
+ </UniformGrid>
  </Grid>
 </Grid>
