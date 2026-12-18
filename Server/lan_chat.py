@@ -1,4 +1,4 @@
-import datetime, ipaddress, os, socket, ssl, subprocess
+import argparse, datetime, ipaddress, os, socket, ssl, subprocess
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -14,7 +14,29 @@ class LanServer(ThreadingHTTPServer):
         if os.name=='nt': self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
         super().server_bind()
 
-def start(host='10.30.145.253',port=8766):
+def lan_address(host=None):
+    def usable(value):
+        addr=ipaddress.IPv4Address(value)
+        return not (addr.is_loopback or addr.is_unspecified or addr.is_multicast or addr.is_reserved)
+    if host:
+        try:
+            if usable(host): return str(ipaddress.IPv4Address(host))
+        except ValueError: pass
+        raise SystemExit('请指定本机 Wi-Fi 或以太网的 IPv4 地址。')
+    candidates=[]
+    try:
+        # Ask the routing table for a source IP; UDP connect sends no packets.
+        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+            sock.connect(('192.0.2.1',9));candidates.append(sock.getsockname()[0])
+    except OSError: pass
+    try: candidates.extend(socket.gethostbyname_ex(socket.gethostname())[2])
+    except OSError: pass
+    valid=[v for v in candidates if usable(v)]
+    if not valid: raise SystemExit('未找到局域网 IPv4 地址，请连接 Wi-Fi 或网线后重新启动。')
+    return next((v for v in valid if not ipaddress.IPv4Address(v).is_link_local),valid[0])
+
+def start(host=None,port=8766):
+    host=lan_address(host)
     folder=Path(os.environ['LOCALAPPDATA'])/'MiaoTimer';folder.mkdir(exist_ok=True)
     pem=folder/'lan-identity.pem'
     if not pem.exists():
@@ -25,6 +47,7 @@ def start(host='10.30.145.253',port=8766):
     db=folder/'chat.sqlite3';init(db)
     try: server=LanServer((host,port),Handler)
     except OSError as e:
+        if getattr(e,'winerror',None)==10049: raise SystemExit(f'{host} 不是当前可监听的本机地址。请重新运行 start-lan-chat.cmd，或用 --host 指定本机 IPv4。') from None
         if getattr(e,'winerror',None) in (10013,10048): raise SystemExit(f'{host}:{port} 无法独占监听，请先关闭正在使用该端口的旧聊天服务。') from None
         raise
     with server as srv:
@@ -34,4 +57,5 @@ def start(host='10.30.145.253',port=8766):
         copied=subprocess.run(['clip.exe'],input=invite.encode('ascii'),check=False).returncode==0
         print(('已复制到剪贴板。' if copied else '')+'请保持此窗口开启。',flush=True);srv.serve_forever()
 
-if __name__=='__main__':start()
+if __name__=='__main__':
+    parser=argparse.ArgumentParser();parser.add_argument('--host',help='指定本机局域网 IPv4，默认自动识别');start(parser.parse_args().host)
