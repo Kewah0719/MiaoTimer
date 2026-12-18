@@ -36,7 +36,7 @@
    <StackPanel DockPanel.Dock="Bottom"><TextBlock Name="Notice" TextWrapping="Wrap" Foreground="#387769"/><StackPanel Name="Actions" Orientation="Horizontal"><Button Name="Accept" Content="接受邀请" Background="{DynamicResource ThemeAccent}"/><Button Name="Decline" Content="拒绝邀请"/><Button Name="Leave"/></StackPanel></StackPanel>
    <TextBlock Name="Status" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="3,6" FontWeight="Bold"/>
    <Viewbox Stretch="Uniform"><Canvas Name="Board" Width="384" Height="384" Background="#F6D59B" Cursor="Hand"/></Viewbox>
-    </DockPanel>
-   <ContentControl Name="GoRoomHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False" Visibility="Collapsed"/>
-  </Grid></DockPanel></Border>
+     </DockPanel>
+    <ContentControl Name="GoRoomHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False" Visibility="Collapsed"/>
+   </Grid></DockPanel></Border>
 </Window>

@@ -1,5 +1,13 @@
 # 秒秒喵 · 项目结构
 
+## 当前版本
+
+**v1.0.1** · Windows 客户端发布版
+
+首次使用请下载 [Windows 完整包](https://github.com/Kewah0719/MiaoTimer/releases/download/v1.0.1/MiaoTimer-Windows-v1.0.1.zip)，解压后运行 `MiaoTimer.exe`。已有完整客户端的用户也可下载 [单文件 EXE](https://github.com/Kewah0719/MiaoTimer/releases/download/v1.0.1/MiaoTimer.exe) 替换旧版，或从右键菜单选择「检查更新」。运行需要 .NET Framework 4.7.2 或更高版本；FM 等内嵌网页功能需要 WebView2 Runtime。
+
+好友联机围棋需使用 `master` 分支的客户端和聊天服务；上方的 v1.0.1 发布包不含此功能。见 [联机围棋说明](Docs/CHAT.md#好友联机围棋)。
+
 用 Visual Studio 打开根目录的 `MiaoTimer.csproj`。客户端源文件按职责组织，功能模块的 C# 与 XAML 放在同一目录：
 
 ```text
@@ -23,6 +31,6 @@ Docs/          部署文档
 
 ## 聊天服务器配置
 
-当前局域网邀请地址：`https://10.30.145.253:8766#649250fd4cba63438a7494d2bf24b2ba4406541e6b31e3ac900bc56b200edc1f`
+双击 `start-lan-chat.cmd` 会自动识别本机 IPv4。换 IP 后重新启动脚本，把窗口输出的新邀请地址（含指纹）粘贴到各客户端的连接设置中。
 
 同一局域网内，右键 → 喵喵聊天 → 连接设置，粘贴完整地址（含 `#` 后的指纹），再注册或登录。

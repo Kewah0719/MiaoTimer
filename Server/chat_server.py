@@ -17,7 +17,7 @@ def init(path):
         CREATE TABLE IF NOT EXISTS sessions(key BLOB PRIMARY KEY,name TEXT,expires INT,seen INT);
         CREATE TABLE IF NOT EXISTS presence(key BLOB PRIMARY KEY,state TEXT NOT NULL);
         CREATE TRIGGER IF NOT EXISTS clear_presence AFTER DELETE ON sessions BEGIN DELETE FROM presence WHERE key=OLD.key; END;
-        CREATE TABLE IF NOT EXISTS links(a TEXT,b TEXT,creator TEXT,accepted INT,PRIMARY KEY(a,b));
+        CREATE TABLE IF NOT EXISTS links(a TEXT,b TEXT,creator TEXT,accepted INT,remark TEXT DEFAULT '',PRIMARY KEY(a,b));
         CREATE TABLE IF NOT EXISTS msgs(id INTEGER PRIMARY KEY,src TEXT,dst TEXT,kind TEXT,body TEXT,ts INT);
         CREATE TABLE IF NOT EXISTS msg_meta(id INTEGER PRIMARY KEY,src TEXT,nonce TEXT,reply_to INTEGER,UNIQUE(src,nonce));
         CREATE TABLE IF NOT EXISTS rooms(peer TEXT PRIMARY KEY,title TEXT,owner TEXT,notice TEXT);
@@ -28,6 +28,7 @@ def init(path):
         CREATE INDEX IF NOT EXISTS recipients ON msgs(dst,id);
         CREATE INDEX IF NOT EXISTS senders ON msgs(src,id);
         CREATE TABLE IF NOT EXISTS attempts(ip TEXT PRIMARY KEY,start INT,count INT);'''+go_game.SCHEMA)
+        if 'remark' not in [r[1] for r in c.execute('PRAGMA table_info(links)')]: c.execute("ALTER TABLE links ADD COLUMN remark TEXT DEFAULT ''")
 
 class Error(Exception):
     def __init__(self,msg,status=400): super().__init__(msg); self.status=status
@@ -148,13 +149,19 @@ def action(c, op, d, token, ip):
         row=c.execute("SELECT m.body FROM msgs m WHERE m.id=? AND m.kind='image' AND "+visible,(d.get('id'),me,me,me)).fetchone()
         if not row:raise Error('图片不可用。',404)
         return dict(image=row[0])
+    if op=='remark':
+        peer=d.get('peer','').strip();remark=d.get('remark','').strip()
+        if len(remark)>32: raise Error('备注最多 32 个字。')
+        a,b=sorted((me,peer));link=c.execute('SELECT accepted FROM links WHERE a=? AND b=?',(a,b)).fetchone()
+        if not link or not link[0]: raise Error('只能给已添加的好友设置备注。',403)
+        c.execute('UPDATE links SET remark=? WHERE a=? AND b=?',(remark,a,b));return {}
     if op=='sync':
         if 'presence' in d:
             state=d['presence']
             if state not in ('online','busy','away'): raise Error('状态无效。')
             c.execute('INSERT OR REPLACE INTO presence VALUES(?,?)',(key,state))
         friends=[]; requests=[]; pending=[];known=d.get('known_portraits');photo_budget=8
-        for a,b,creator,accepted in c.execute('SELECT * FROM links WHERE a=? OR b=?',(me,me)):
+        for a,b,creator,accepted in c.execute('SELECT a,b,creator,accepted FROM links WHERE a=? OR b=?',(me,me)):
             other=b if a==me else a
             if accepted:
                 states={r[0] for r in c.execute("SELECT coalesce(p.state,'online') FROM sessions s LEFT JOIN presence p USING(key) WHERE s.name=? AND s.seen>? AND s.expires>?",(other,now-25,now))}
@@ -162,7 +169,8 @@ def action(c, op, d, token, ip):
                 prof=profile(c,other,False)
                 if photo_budget and isinstance(known,dict) and prof.get('revision') and known.get(other)!=prof['revision']:
                     prof=profile(c,other);photo_budget-=1
-                friends.append(dict(name=other,online=bool(states),status=state,**prof))
+                remark=c.execute("SELECT coalesce(remark,'') FROM links WHERE a=? AND b=?",sorted((me,other))).fetchone()[0]
+                friends.append(dict(name=other,online=bool(states),status=state,remark=remark,**prof))
             else: (pending if creator==me else requests).append(other)
         rooms=[]; enabled=d.get('rooms') is True
         if enabled:
@@ -192,7 +200,7 @@ def action(c, op, d, token, ip):
     if op=='request':
         if peer==me or not c.execute('SELECT 1 FROM users WHERE name=?',(peer,)).fetchone(): raise Error('请选择存在的其他账号。')
         if link: raise Error('已经是好友，或已有待处理的申请。')
-        c.execute('INSERT INTO links VALUES(?,?,?,0)',(a,b,me)); return {}
+        c.execute('INSERT INTO links(a,b,creator,accepted,remark) VALUES(?,?,?,0,?)',(a,b,me,'')); return {}
     if op in ('accept','decline'):
         if not link or link!=(peer,0): raise Error('没有这条好友申请。')
         c.execute('UPDATE links SET accepted=1 WHERE a=? AND b=?' if op=='accept' else 'DELETE FROM links WHERE a=? AND b=?',(a,b)); return {}
